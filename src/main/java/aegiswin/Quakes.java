@@ -334,16 +334,11 @@ public final class Quakes {
         String depthText = depth == 0 ? "深さごく浅い" : (depth < 0 ? "深さ不明" : "深さ約" + depth + "km");
         StringBuilder detail = new StringBuilder();
         detail.append(shortTime).append("発生 / ").append(magnitudeText).append(" / ").append(depthText);
-        // 🌊 津波区分は安全側に判定する。「心配なし」と断定してよい
-        // のは明示値 None のみで、Unknown・Checking・未知の値は
-        // すべて「確認中」に倒す
-        switch (tsunami) {
-            case "None" -> detail.append(" / 津波の心配なし");
-            case "Forecast" -> detail.append(" / 若干の海面変動の可能性あり");
-            case "Advisory" -> detail.append(" / 津波注意報レベル");
-            case "Warning" -> detail.append(" / 津波警報レベル");
-            default -> detail.append(" / 津波の有無は確認中");
-        }
+        // 🌊 津波の見通しの表示文はラベル表 (Bot の正典文言) から
+        // 取る。「心配なし」は明示値 None のときだけ出る形になって
+        // おり、未知の値は安全側の「調査中」へ倒れる
+        boolean foreign = "Foreign".equals(Json.str(Json.obj(primary.get("issue")).get("type")));
+        detail.append(" / ").append(TsunamiLabels.kindLabel(tsunami, foreign));
         String label = issueLabel(primary);
         if (!label.isEmpty()) detail.append(" / 報種別： ").append(label);
         // 🌊 電文コメントの原文 (A.A.S の tsunamiText、国外地震等)。あれば落とさず表示する
@@ -510,7 +505,7 @@ public final class Quakes {
             body = "🟠 津波注意報: " + names + "\n海から上がり、海岸から離れてください。";
             level = "warn";
         } else {
-            body = "津波予報/情報: " + names;
+            body = TsunamiLabels.gradeLabel(grade) + ": " + names;
         }
         return new Models.Section("🌊 津波情報", body + "\n発表: " + Json.str(item.get("time")), level);
     }

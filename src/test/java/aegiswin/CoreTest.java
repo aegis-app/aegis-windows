@@ -87,6 +87,26 @@ public final class CoreTest {
         check(Quakes.parseTsunami(tm).body().contains("大津波警報"), "tsunami max grade body");
         check(Quakes.parseTsunami(tm).body().contains("予想 3m"), "tsunami height shown");
 
+        // tsunami labels: 閉じた語彙の全値を Bot の正典文言で固定する
+        check(TsunamiLabels.gradeLabel("MajorWarning").equals("大津波警報"), "grade label MajorWarning");
+        check(TsunamiLabels.gradeLabel("Warning").equals("津波警報"), "grade label Warning");
+        check(TsunamiLabels.gradeLabel("Watch").equals("津波注意報"), "grade label Watch");
+        check(TsunamiLabels.gradeLabel("Forecast").equals("津波予報"), "grade label Forecast");
+        check(TsunamiLabels.gradeLabel("Unknown").equals("津波情報"), "grade label Unknown");
+        check(TsunamiLabels.gradeLabel("SomethingNew").equals("津波情報"), "grade label fallback");
+        check(TsunamiLabels.kindLabel("None", false).equals("津波の心配はありません"), "kind label None");
+        check(TsunamiLabels.kindLabel("NonEffective", false).equals("若干の海面変動が予想されますが、津波被害の心配はありません"), "kind label NonEffective");
+        check(TsunamiLabels.kindLabel("Forecast", false).equals("若干の海面変動の可能性があります"), "kind label Forecast");
+        check(TsunamiLabels.kindLabel("Advisory", false).equals("津波注意報が発表されています"), "kind label Advisory");
+        check(TsunamiLabels.kindLabel("Warning", false).equals("津波警報が発表されています"), "kind label Warning");
+        check(TsunamiLabels.kindLabel("Checking", false).equals("調査中"), "kind label Checking");
+        check(TsunamiLabels.kindLabel("Unknown", false).equals("調査中"), "kind label Unknown");
+        check(TsunamiLabels.kindLabel("Unknown", true).equals("情報なし"), "kind label foreign Unknown");
+        check(TsunamiLabels.kindLabel("SomethingNew", false).equals("調査中"), "kind label fallback");
+        // tsunami body: Forecast のみの発表は「津波予報:」で始まる
+        Object tf = Json.parse("[{\"cancelled\":false,\"time\":\"2026/11/17 10:00:00\",\"areas\":[{\"name\":\"A沿岸\",\"grade\":\"Forecast\"}]}]");
+        check(Quakes.parseTsunami(tf).body().contains("津波予報: A沿岸"), "tsunami forecast body label");
+
         // sentinel -1 (震度不明・M不明・深さ不明: -1 は震源未確定のセンチネル。
         // 「ごく浅い」は depth=0 が表す — 下の深さ回帰テスト参照)
         Object qn = Json.parse("[{\"earthquake\":{\"time\":\"2026/11/17 09:58:00\",\"maxScale\":-1,\"domesticTsunami\":\"Unknown\",\"hypocenter\":{\"name\":\"不明\",\"magnitude\":-1,\"depth\":-1}},\"points\":[]}]");
@@ -447,7 +467,7 @@ public final class CoreTest {
         check(qm.get(0).detail().contains("M4.8"), "merge magnitude from detail report");
         check(qm.get(0).detail().contains("深さ約30km"), "merge depth from detail report");
         check(qm.get(0).detail().contains("報種別： 確定報"), "merge label detail");
-        check(qm.get(0).detail().contains("津波の心配なし"), "merge tsunami definite wins over unknown");
+        check(qm.get(0).detail().contains("津波の心配はありません"), "merge tsunami definite wins over unknown");
         // B-2 第2歩: 市区町村照合の地点震度 (県内最大の併記は維持)
         check(qm.get(0).detail().contains("高崎市の震度 4"), "merge city intensity takasaki");
         check(qm.get(0).detail().contains("さいたま市の震度 3"), "merge city intensity omiya ward addr");
@@ -539,14 +559,14 @@ public final class CoreTest {
         check(!UiFormat.briefingCacheFits("a".repeat(100 * 1024 + 1)), "cache over limit rejected");
         check(!UiFormat.briefingCacheFits("あ".repeat(40_000)), "cache multibyte counted as bytes"); // 40,000字 = 120,000 bytes
 
-        // B-14: 津波区分の安全側判定 — None のみ「心配なし」、未知値は「確認中」
+        // B-14: 津波区分の安全側判定 — None のみ「心配はありません」、未知値は「調査中」
         Object qTsuNone = Json.parse("[{\"earthquake\":{\"time\":\"2026/11/17 09:58:00\",\"maxScale\":30,\"domesticTsunami\":\"None\",\"hypocenter\":{\"name\":\"テスト\",\"magnitude\":4.0,\"depth\":40}},\"points\":[]}]");
-        check(Quakes.parseEarthquakes(qTsuNone).get(0).detail().contains("津波の心配なし"), "tsunami None is no-worry");
+        check(Quakes.parseEarthquakes(qTsuNone).get(0).detail().contains("津波の心配はありません"), "tsunami None is no-worry");
         Object qTsuUnknownVal = Json.parse("[{\"earthquake\":{\"time\":\"2026/11/17 09:58:00\",\"maxScale\":30,\"domesticTsunami\":\"SomethingNew\",\"hypocenter\":{\"name\":\"テスト\",\"magnitude\":4.0,\"depth\":40}},\"points\":[]}]");
         String tsuUnknownDetail = Quakes.parseEarthquakes(qTsuUnknownVal).get(0).detail();
-        check(tsuUnknownDetail.contains("津波の有無は確認中") && !tsuUnknownDetail.contains("心配なし"), "tsunami unknown value is checking not no-worry");
+        check(tsuUnknownDetail.contains("調査中") && !tsuUnknownDetail.contains("心配"), "tsunami unknown value is checking not no-worry");
         Object qTsuChecking = Json.parse("[{\"earthquake\":{\"time\":\"2026/11/17 09:58:00\",\"maxScale\":30,\"domesticTsunami\":\"Checking\",\"hypocenter\":{\"name\":\"テスト\",\"magnitude\":4.0,\"depth\":40}},\"points\":[]}]");
-        check(Quakes.parseEarthquakes(qTsuChecking).get(0).detail().contains("津波の有無は確認中"), "tsunami Checking is checking");
+        check(Quakes.parseEarthquakes(qTsuChecking).get(0).detail().contains("調査中"), "tsunami Checking is checking");
 
         // A-11/A-14: 降水量の取得・表示と、時間別の区間最大
         Object omPrecip = Json.parse("{\"hourly\":{\"time\":[\"2026-11-17T15:00\",\"2026-11-17T16:00\",\"2026-11-17T17:00\",\"2026-11-17T18:00\"],\"temperature_2m\":[12.0,11.0,10.0,10.0],\"precipitation_probability\":[20,55,80,30],\"weather_code\":[61,61,61,3],\"precipitation\":[1.5,2.0,0.5,0.0]},"
