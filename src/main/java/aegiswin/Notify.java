@@ -12,6 +12,9 @@ import java.util.concurrent.Future;
 // 📌 地震・津波・EEW・警報はすべて A.A.S のみから候補を取り、
 // 未通知のものだけを通知対象にする。通知 ID は地震・津波は電文
 // ID、EEW は発生時刻ベース、警報は地点名＋対象コード群のハッシュ。
+// 📋 汎用10種別も同じ経路に乗せる (候補化は GenericEvents、
+// ID は種別＋同一視キー、解除などの終端イベントは通知しない)。
+// 通知の有効/無効は既存の通知設定 (notify_enabled) が一括で担う
 public final class Notify {
     private Notify() {}
 
@@ -183,6 +186,7 @@ public final class Notify {
             Map<String, Object> item = Eew.currentItem(now);
             return item == null ? null : parseEewEvent(List.of(item), now);
         });
+        Future<List<Models.NotifyEvent>> genericFuture = Http.FETCH_POOL.submit(() -> GenericEvents.notifyEventsFromStore());
         List<Future<Models.NotifyEvent>> warningFutures = new ArrayList<>();
         for (Models.Location loc : Geo.effectiveLocations()) {
             final Models.Location target = loc;
@@ -203,6 +207,9 @@ public final class Notify {
         try {
             Models.NotifyEvent eew = eewFuture.get(Http.DISPLAY_WAIT_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
             if (eew != null) events.add(eew);
+        } catch (Exception ignored) {}
+        try {
+            events.addAll(genericFuture.get(Http.DISPLAY_WAIT_SECONDS, java.util.concurrent.TimeUnit.SECONDS));
         } catch (Exception ignored) {}
         for (Future<Models.NotifyEvent> future : warningFutures) {
             try {
