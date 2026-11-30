@@ -1,5 +1,10 @@
 # 変更履歴
 
+## Unreleased
+
+### 修正
+- 津波ラベル（tsunamiKind の文言・grade の Unknown）の表示を Aegis Bot の正典へ統一した（ラベル表は TsunamiLabels に一本化。Aegis 系全体統一・段階 1）
+
 ## v1.0.0（2026-11-28）
 
 ### 追加
