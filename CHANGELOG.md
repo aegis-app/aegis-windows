@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### 追加
+- 地震の詳細表示に発表時刻を併記するようにした（「発生 / 発表:」形式。Aegis 系全体統一・段階 2）
+
 ### 修正
 - 津波ラベル（tsunamiKind の文言・grade の Unknown）の表示を Aegis Bot の正典へ統一した（ラベル表は TsunamiLabels に一本化。Aegis 系全体統一・段階 1）
 
