@@ -88,7 +88,9 @@ public final class Models {
     // ----------------------------------------
     // 🔔 通知
     // ----------------------------------------
-    // 📝 kind: eew | tsunami | quake | warning
+    // 📝 kind: eew | tsunami | quake | warning | 汎用10種別
+    // (flood / sediment / tornado / record-rain / linear-rain /
+    // volcano / river / dam / heat / evacuation)
     public record NotifyEvent(String id, String kind, String title, String body, long occurredMs) {}
 
     // 🌏 quakeMinScale は震度値コード (10=震度1, 20=2, 30=3, 40=4, 45=5弱)
