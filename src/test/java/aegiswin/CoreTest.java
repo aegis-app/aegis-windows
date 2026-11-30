@@ -45,6 +45,23 @@ public final class CoreTest {
         check(qa.size() == 1, "quake announced count");
         check(qa.get(0).detail().contains("11/17 09:58発生 / 発表: 11/17 10:02"), "quake announced time shown");
 
+        // 📡 出典行 (段階 5 追補 G-2): 専用種別にもイベントごとの
+        // 出典を付ける。国内は既定表記、国外は経路から機関を名指し
+        check(qs.get(0).detail().contains("出典: 気象庁・P2P地震情報｜A.A.S 編集電文"), "quake attribution domestic");
+        check(Attribution.quakeAgencyText(false, List.of("usgs")).equals("気象庁・P2P地震情報"), "attribution domestic ignores sources");
+        check(Attribution.quakeAgencyText(true, List.of()).equals("気象庁・P2P地震情報"), "attribution foreign without agency falls back to JMA text");
+        check(Attribution.quakeAgencyText(true, List.of("cwa", "dmdss", "cwa")).equals("台湾中央気象署（CWA）・気象庁"), "attribution foreign dedups and adds JMA route");
+        Object quakesForeign = Json.parse("[{\"id\":\"q3\",\"issue\":{\"type\":\"Foreign\",\"time\":\"2026/11/17 10:02:00\"},\"sources\":[\"usgs\",\"p2p\"],\"earthquake\":{\"time\":\"2026/11/17 09:58:00\",\"maxScale\":-1,\"domesticTsunami\":\"Unknown\",\"hypocenter\":{\"name\":\"インドネシア付近\",\"magnitude\":6.1,\"depth\":50}},\"points\":[]}]");
+        List<Models.Quake> qf = Quakes.parseEarthquakes(quakesForeign);
+        check(qf.size() == 1, "quake foreign count");
+        check(qf.get(0).detail().contains("出典: アメリカ地質調査所（USGS）・気象庁｜A.A.S 編集電文"), "quake attribution foreign agencies");
+        // 📡 A.A.S 変換で sources が item へ保持され、出典行まで届く
+        Map<String, Object> a2sQuake = Json.obj(Json.parse("{\"kind\":\"quake\",\"telegramId\":\"T1\",\"time\":\"2026/11/17 09:58:00\",\"announcedTime\":\"2026/11/17 10:02:00\",\"hypocenter\":\"インドネシア付近\",\"magnitude\":6.1,\"depthKm\":50,\"maxScale\":-1,\"tsunamiKind\":\"Unknown\",\"foreign\":true,\"issueType\":\"Foreign\",\"issueCorrect\":\"\",\"points\":[],\"prefScales\":[],\"source\":\"emsc\",\"sources\":[\"emsc\",\"bmkg\"]}"));
+        Map<String, Object> convertedQuake = A2s.toQuakeItem(a2sQuake);
+        check(Json.arr(convertedQuake.get("sources")).size() == 2, "a2s quake sources carried");
+        check(Quakes.parseEarthquakes(List.of(convertedQuake)).get(0).detail()
+                .contains("出典: EMSC-CSEM・インドネシア気象気候地球物理庁（BMKG）｜A.A.S 編集電文"), "quake attribution from a2s sources");
+
         // tsunami: none / warning / cancelled
         check(Quakes.parseTsunami(Json.parse("[]")).level().equals("ok"), "tsunami none");
         Object tw = Json.parse("[{\"cancelled\":false,\"time\":\"2026/11/17 10:00:00\",\"areas\":[{\"name\":\"宮城県沿岸\",\"grade\":\"Warning\"}]}]");
@@ -114,6 +131,11 @@ public final class CoreTest {
         // tsunami body: Forecast のみの発表は「津波予報:」で始まる
         Object tf = Json.parse("[{\"cancelled\":false,\"time\":\"2026/11/17 10:00:00\",\"areas\":[{\"name\":\"A沿岸\",\"grade\":\"Forecast\"}]}]");
         check(Quakes.parseTsunami(tf).body().contains("津波予報: A沿岸"), "tsunami forecast body label");
+        // 📡 出典行 (段階 5 追補 G-2): イベントがある津波セクション
+        // には出典が付き、発表なしのセクションには付かない
+        check(Quakes.parseTsunami(tw).body().contains("出典: 気象庁・P2P地震情報（津波情報）｜A.A.S 編集電文"), "tsunami attribution line");
+        check(Quakes.parseTsunami(tc).body().contains("出典: 気象庁・P2P地震情報（津波情報）｜A.A.S 編集電文"), "tsunami cancelled attribution line");
+        check(!Quakes.parseTsunami(Json.parse("[]")).body().contains("出典:"), "tsunami none has no attribution");
 
         // sentinel -1 (震度不明・M不明・深さ不明: -1 は震源未確定のセンチネル。
         // 「ごく浅い」は depth=0 が表す — 下の深さ回帰テスト参照)
@@ -544,9 +566,14 @@ public final class CoreTest {
         String eewTimeStr = eewFmt.format(new java.util.Date(base));
         Object eewFresh = Json.parse("[{\"id\":\"ef1\",\"time\":\"" + eewTimeStr + "\",\"earthquake\":{\"time\":\"" + eewTimeStr + "\",\"maxScale\":45,\"hypocenter\":{\"name\":\"テスト震源\"}},\"areas\":[{\"pref\":\"群馬県\",\"name\":\"群馬県南部\",\"scale\":45}]}]");
         check(Eew.parseEew(eewFresh, base + 60_000).level().equals("danger"), "eew fresh is danger");
+        // 📡 出典行 (段階 5 追補 G-2): EEW セクションにも出典が付く
+        // (このフィクスチャは isWarn なし = 予報)
+        check(Eew.parseEew(eewFresh, base + 60_000).body().contains("出典: 気象庁 緊急地震速報（予報）｜A.A.S 編集電文"), "eew attribution line forecast");
+        check(Attribution.eewLine(true).equals("出典: 気象庁 緊急地震速報（警報）｜A.A.S 編集電文"), "eew attribution line warning");
         Models.Section eewAged = Eew.parseEew(eewFresh, base + 5 * 60_000L);
         check(eewAged != null && eewAged.level().equals("warn"), "eew aged downgraded to warn");
         check(eewAged != null && eewAged.body().contains("発表から約5分が経過"), "eew aged note");
+        check(eewAged != null && eewAged.body().contains("出典: 気象庁 緊急地震速報（予報）｜A.A.S 編集電文"), "eew aged attribution line");
         check(Eew.parseEew(eewFresh, base + 11 * 60_000L) == null, "eew over display window hidden");
         check(Notify.parseEewEvent(eewFresh, base + 11 * 60_000L) == null, "eew notify over display window null");
 

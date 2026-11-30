@@ -454,6 +454,10 @@ public final class Quakes {
                 detail.append(" / ").append(loc.name()).append("の震度: 実測なし");
             }
         }
+        // 📡 出典行: 汎用種別と同じくイベントごとの出典を末尾に
+        // 付ける (段階 5 追補 G-2)。国外地震は統合された全報の
+        // 経路から実際の提供機関を名指しする (Attribution)
+        detail.append("\n").append(Attribution.quakeLine(foreign, Attribution.unionSources(sorted)));
         return new Models.Quake(hypoName.isEmpty() ? "不明" : hypoName, detail.toString(),
                 severityOf(maxScale, magnitude), maxScale, lat, lon, Http.parseP2pTimeMs(time));
     }
@@ -520,7 +524,11 @@ public final class Quakes {
         } else {
             body = TsunamiLabels.gradeLabel(grade) + ": " + names;
         }
-        return new Models.Section("🌊 津波情報", body + "\n発表: " + Json.str(item.get("time")), level);
+        // 📡 出典行: 汎用種別と同じくイベントごとの出典を末尾に
+        // 付ける (段階 5 追補 G-2)。発表なし (空) のセクションには
+        // 付けない
+        return new Models.Section("🌊 津波情報",
+                body + "\n発表: " + Json.str(item.get("time")) + "\n" + Attribution.tsunamiLine(), level);
     }
 
     // 🌊 津波セクション: A.A.S のみから取る (完全一本化)。履歴は

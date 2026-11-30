@@ -217,6 +217,19 @@ public final class A2s {
         item.put("earthquake", earthquake);
         item.put("points", points);
         item.put("prefScales", prefScales);
+        // 📡 寄与した全経路 (sources)。国外地震の出典行 (Attribution)
+        // が実際の提供機関を名指しするために保持する。sources が
+        // 無ければ単一経路 (source) へ倒す
+        List<Object> sources = new ArrayList<>();
+        for (Object s : Json.arr(event.get("sources"))) {
+            String v = Json.str(s);
+            if (!v.isEmpty()) sources.add(v);
+        }
+        if (sources.isEmpty()) {
+            String single = Json.str(event.get("source"));
+            if (!single.isEmpty()) sources.add(single);
+        }
+        if (!sources.isEmpty()) item.put("sources", sources);
         // 🌊 電文コメントの原文 (国外地震の津波コメント等)。無ければ付けない
         String tsunamiText = Json.str(event.get("tsunamiText"));
         if (!tsunamiText.isEmpty()) item.put("tsunamiText", tsunamiText);
