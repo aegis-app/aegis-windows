@@ -326,6 +326,17 @@ public final class Quakes {
         List<Map<String, Object>> points = new ArrayList<>(pointByKey.values());
 
         String shortTime = time.length() >= 16 ? time.substring(5, 10) + " " + time.substring(11, 16) : time;
+        // 🕐 発表時刻 (主報の issue.time = A.A.S の announcedTime)。
+        // 従来は統合・並び替えにだけ使い画面に出していなかったため、
+        // 発生時刻と発表時刻の区別が利用者に伝わらなかった。A.A.S が
+        // 明示ペア (originTime / announcedTime) を必須化したことに
+        // 合わせ、詳細表示にも併記する (Aegis 系全体統一・段階 2)。
+        // 旧形式の材料 (issue.time が無い) では item.time へ倒し、
+        // それも無ければ併記しない
+        String issueTime = Json.str(Json.obj(primary.get("issue")).get("time"));
+        if (issueTime.isEmpty()) issueTime = Json.str(primary.get("time"));
+        String shortIssueTime = issueTime.length() >= 16
+                ? issueTime.substring(5, 10) + " " + issueTime.substring(11, 16) : issueTime;
         // 🌦️ 深さの意味: 0 = 気象庁の「ごく浅い」(実データで確認済み)。
         // 負値は震源未確定のセンチネル (震度速報は緯度経度 -200・
         // マグニチュード -1 とともに depth=-1 を返す) で「不明」。
@@ -333,7 +344,9 @@ public final class Quakes {
         String magnitudeText = magnitude < 0 ? "M不明" : "M" + magnitude;
         String depthText = depth == 0 ? "深さごく浅い" : (depth < 0 ? "深さ不明" : "深さ約" + depth + "km");
         StringBuilder detail = new StringBuilder();
-        detail.append(shortTime).append("発生 / ").append(magnitudeText).append(" / ").append(depthText);
+        detail.append(shortTime).append("発生");
+        if (!shortIssueTime.isEmpty()) detail.append(" / 発表: ").append(shortIssueTime);
+        detail.append(" / ").append(magnitudeText).append(" / ").append(depthText);
         // 🌊 津波の見通しの表示文はラベル表 (Bot の正典文言) から
         // 取る。「心配なし」は明示値 None のときだけ出る形になって
         // おり、未知の値は安全側の「調査中」へ倒れる

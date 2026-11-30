@@ -36,6 +36,14 @@ public final class CoreTest {
         check(qs.get(0).detail().contains("埼玉県内の最大震度 3"), "quake local saitama pref max");
         check(!qs.get(0).detail().contains("地元震度"), "quake no local-intensity wording");
         check(qs.get(0).sev().equals("HIGH"), "quake sev");
+        // 🕐 発表時刻の併記 (段階 2): issue.time (= A.A.S の
+        // announcedTime) があれば詳細に「発表:」が付く。無い材料
+        // (上の q1) では付かない
+        check(!qs.get(0).detail().contains("発表:"), "quake no announced time without issue time");
+        Object quakesAnnounced = Json.parse("[{\"id\":\"q2\",\"time\":\"2026/11/17 10:02:00\",\"issue\":{\"type\":\"DetailScale\",\"time\":\"2026/11/17 10:02:00\"},\"earthquake\":{\"time\":\"2026/11/17 09:58:00\",\"maxScale\":40,\"domesticTsunami\":\"None\",\"hypocenter\":{\"name\":\"群馬県南部\",\"magnitude\":4.8,\"depth\":40}},\"points\":[]}]");
+        List<Models.Quake> qa = Quakes.parseEarthquakes(quakesAnnounced);
+        check(qa.size() == 1, "quake announced count");
+        check(qa.get(0).detail().contains("11/17 09:58発生 / 発表: 11/17 10:02"), "quake announced time shown");
 
         // tsunami: none / warning / cancelled
         check(Quakes.parseTsunami(Json.parse("[]")).level().equals("ok"), "tsunami none");
