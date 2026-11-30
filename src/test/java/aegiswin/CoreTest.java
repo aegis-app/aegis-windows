@@ -1056,6 +1056,237 @@ public final class CoreTest {
           } catch (Exception e) { check(false, "a2s sse block threw: " + e); }
         }
 
+        // ----------------------------------------
+        // 📋 汎用10種別 (段階 4): ハブ types.ts の形のフィクスチャで
+        // 検証・変換・表示・通知を通す。どの種別も無言で落とさない
+        // ----------------------------------------
+        String env = "\"source\":\"jma-xml\",\"sources\":[\"jma-xml\"],\"receivedAt\":\"2026-11-30T03:00:00.000Z\",\"updatedAt\":\"2026-11-30T03:00:00.000Z\"";
+        String floodJson = "{\"kind\":\"flood\",\"key\":\"flood:水戸地方気象台:小貝川:下館\",\"office\":\"水戸地方気象台\",\"river\":\"小貝川\",\"rivers\":[\"小貝川\"],\"area\":\"下館\",\"category\":\"氾濫危険情報\",\"categoryCode\":\"40\",\"severity\":4,\"cancelled\":false,\"reportDatetime\":\"2026-11-30T12:00:00+09:00\",\"time\":\"2026-11-30T12:00:00+09:00\",\"title\":\"小貝川氾濫危険情報\",\"headline\":\"小貝川では、氾濫危険水位に到達しました。\",\"text\":\"下館水位観測所では、氾濫危険水位に到達しました。\",\"stations\":[{\"name\":\"下館\",\"waterLevel\":\"5.20\",\"condition\":\"上昇\"}]," + env + "}";
+        String sedimentJson = "{\"kind\":\"sediment\",\"key\":\"sediment:群馬県:高崎市\",\"prefName\":\"群馬県\",\"cityName\":\"高崎市\",\"cityCode\":\"1020200\",\"reportDatetime\":\"2026-11-30T12:10:00+09:00\",\"time\":\"2026-11-30T12:10:00+09:00\",\"headline\":\"群馬県高崎市に土砂災害警戒情報が発表されました。\",\"released\":false," + env + "}";
+        String tornadoJson = "{\"kind\":\"tornado\",\"key\":\"tornado:前橋地方気象台:2026-11-30T12:20:00+09:00\",\"office\":\"前橋地方気象台\",\"areas\":[\"群馬県南部\"],\"reportDatetime\":\"2026-11-30T12:20:00+09:00\",\"time\":\"2026-11-30T12:20:00+09:00\",\"validUntil\":\"2026-11-30T13:20:00+09:00\",\"headline\":\"群馬県南部で竜巻などの激しい突風が発生したとみられます。\",\"text\":\"竜巻などの激しい突風に注意してください。\",\"witnessed\":true," + env + "}";
+        String recordRainJson = "{\"kind\":\"record-rain\",\"key\":\"record-rain:金沢地方気象台:2026-11-30T12:30:00+09:00\",\"office\":\"金沢地方気象台\",\"areas\":[\"石川県能登\"],\"station\":\"珠洲市付近\",\"rainfallMm\":100,\"rainfallLabel\":\"約100ミリ\",\"rainfallType\":\"analysis\",\"reportDatetime\":\"2026-11-30T12:30:00+09:00\",\"time\":\"2026-11-30T12:30:00+09:00\",\"headline\":\"珠洲市付近で約100ミリ\",\"text\":\"石川県能登では、記録的な大雨となっています。\"," + env + "}";
+        String linearRainJson = "{\"kind\":\"linear-rain\",\"key\":\"linear-rain:福岡管区気象台:2026-11-30T12:40:00+09:00\",\"office\":\"福岡管区気象台\",\"title\":\"顕著な大雨に関する福岡県気象情報\",\"areas\":[\"福岡県\"],\"reportDatetime\":\"2026-11-30T12:40:00+09:00\",\"time\":\"2026-11-30T12:40:00+09:00\",\"headline\":\"福岡県では、線状降水帯が発生しています。\",\"text\":\"非常に激しい雨が同じ場所で降り続いています。\"," + env + "}";
+        String volcanoJson = "{\"kind\":\"volcano\",\"key\":\"volcano:桜島:噴火警報・予報:2026-11-30T12:50:00+09:00\",\"volcanoName\":\"桜島\",\"volcanoCode\":\"506\",\"lat\":31.59,\"lon\":130.65,\"category\":\"噴火警報・予報\",\"level\":3,\"levelName\":\"入山規制\",\"areas\":[\"鹿児島県鹿児島市\"],\"reportDatetime\":\"2026-11-30T12:50:00+09:00\",\"time\":\"2026-11-30T12:50:00+09:00\",\"title\":\"噴火警報・予報（桜島）\",\"headline\":\"桜島では、噴火警戒レベルが3に引き上げられました。\",\"text\":\"入山規制が実施されています。\",\"plume\":null,\"eruption\":null,\"ashfall\":null," + env + "}";
+        String riverJson = "{\"kind\":\"river\",\"key\":\"river:level:1234567890123\",\"metric\":\"level\",\"stationCode\":\"1234567890123\",\"stationName\":\"下館\",\"riverName\":\"小貝川\",\"systemName\":\"利根川水系\",\"lat\":null,\"lon\":null,\"value\":5.2,\"rain10m\":null,\"observedAt\":\"2026/11/30 12:10\",\"time\":\"2026/11/30 12:10\",\"levelState\":\"氾濫危険水位超過\",\"stateSeverity\":4,\"thresholds\":{\"standby\":3.0,\"caution\":4.0,\"refuge\":4.5,\"danger\":5.0,\"flood\":null}," + env + "}";
+        String damJson = "{\"kind\":\"dam\",\"key\":\"dam:9876543210123\",\"damCode\":\"9876543210123\",\"name\":\"下久保ダム\",\"riverName\":\"神流川\",\"systemName\":\"利根川水系\",\"lat\":null,\"lon\":null,\"storageLevel\":null,\"storageRate\":null,\"inflow\":null,\"outflow\":null,\"discharging\":false,\"observedAt\":\"2026/11/30 12:10\",\"time\":\"2026/11/30 12:10\"," + env + "}";
+        String heatJson = "{\"kind\":\"heat\",\"key\":\"heat:100000\",\"areaCode\":\"100000\",\"areaName\":\"群馬県\",\"prefName\":\"群馬県\",\"level\":2,\"levelName\":\"熱中症特別警戒アラート\",\"target1\":{\"date\":\"2026/08/15\",\"flag\":2},\"target2\":{\"date\":\"2026/08/16\",\"flag\":0},\"maxWbgt\":33.5,\"maxWbgtStation\":\"前橋\",\"stations\":[{\"name\":\"前橋\",\"wbgt\":33.5}],\"reportDate\":\"2026/08/15\",\"reportTime\":\"14:00\",\"reportDatetime\":\"2026-08-15T14:00:00+09:00\",\"time\":\"2026-08-15T14:00:00+09:00\",\"released\":false," + env + "}";
+        StringBuilder evacDistricts = new StringBuilder();
+        for (int i = 1; i <= 12; i++) {
+            if (i > 1) evacDistricts.append(",");
+            evacDistricts.append("{\"name\":\"地区").append(i).append("\",\"category\":\"避難指示\",\"level\":4,\"status\":\"issued\",\"issuedAt\":null,\"households\":null,\"people\":null}");
+        }
+        String evacJson = "{\"kind\":\"evacuation\",\"key\":\"evacuation:12:市原市\",\"prefCode\":\"12\",\"prefName\":\"千葉県\",\"cityCode\":\"\",\"cityName\":\"市原市\",\"status\":\"issued\",\"maxLevel\":4,\"headline\":\"令和8年台風第25号\",\"announcedAt\":\"2026/11/05 08:00\",\"time\":\"2026/11/05 08:00\",\"districts\":[" + evacDistricts + "],\"totalHouseholds\":1200,\"totalPeople\":2500,\"official\":true,\"sourceUrl\":\"https://example.invalid/evac\"," + env + "}";
+        List<String> genericJsons = List.of(floodJson, sedimentJson, tornadoJson, recordRainJson, linearRainJson,
+                volcanoJson, riverJson, damJson, heatJson, evacJson);
+
+        // 種別表: 全15種別・汎用10種別の正典リスト
+        check(GenericEvents.ALL_KINDS.size() == 15, "generic all kinds 15");
+        check(GenericEvents.GENERIC_KINDS.size() == 10, "generic kinds 10");
+        check(GenericEvents.kindLabel("record-rain").equals("記録的短時間大雨情報"), "generic kind label record-rain");
+        check(GenericEvents.kindLabel("evacuation").equals("避難情報"), "generic kind label evacuation");
+        check(!GenericEvents.isGenericKind("quake") && GenericEvents.isGenericKind("dam"), "generic kind membership");
+
+        // 検証: 10種別すべて受理し、必須項目の欠けたものは弾く
+        for (String json : genericJsons) {
+            Map<String, Object> event = Json.obj(Json.parse(json));
+            check(A2s.isA2sEvent(event), "generic valid " + Json.str(event.get("kind")));
+        }
+        check(!A2s.isA2sEvent(Json.obj(Json.parse("{\"kind\":\"flood\",\"key\":\"x\",\"reportDatetime\":\"2026-11-30T12:00:00+09:00\"}"))), "generic flood without severity rejected");
+        check(!A2s.isA2sEvent(Json.obj(Json.parse("{\"kind\":\"river\",\"key\":\"x\",\"stationCode\":\"1\"}"))), "generic river without observedAt rejected");
+        check(!A2s.isA2sEvent(Json.obj(Json.parse("{\"kind\":\"evacuation\",\"key\":\"x\",\"prefName\":\"千葉県\"}"))), "generic evacuation without city rejected");
+        check(!A2s.isA2sEvent(Json.obj(Json.parse("{\"kind\":\"something-new\",\"key\":\"x\"}"))), "generic unknown kind rejected");
+
+        // 洪水: 色は severity 梯子 (4=赤)、観測所の現況、発表時刻 (発生時刻と書かない)
+        GenericEvents.GenericEvent flood = GenericEvents.fromEvent(Json.obj(Json.parse(floodJson)));
+        check(flood.color().equals("#d32f2f"), "generic flood color severity 4");
+        check(flood.title().equals("小貝川氾濫危険情報"), "generic flood title");
+        Models.Section floodSection = GenericEvents.section(flood);
+        check(floodSection.body().contains("対象観測所の現況: 下館 / 水位 5.20m / 上昇"), "generic flood station line");
+        check(floodSection.body().contains("発表時刻: 2026/11/30 12:00"), "generic flood announced time");
+        check(!floodSection.body().contains("発生時刻"), "generic flood no origin wording");
+        check(floodSection.body().contains("出典: 気象庁｜A.A.S 編集電文"), "generic flood source");
+        check(floodSection.level().equals("danger"), "generic flood level danger");
+        check(GenericEvents.floodColor(5, false).equals("#8e24aa") && GenericEvents.floodColor(2, false).equals("#f9a825")
+                && GenericEvents.floodColor(4, true).equals("#43a047"), "generic flood color ladder");
+
+        // 土砂: 発表中は赤、解除は緑で「（解除）」を付け、ストアからは取り除かれる
+        GenericEvents.GenericEvent sediment = GenericEvents.fromEvent(Json.obj(Json.parse(sedimentJson)));
+        check(sediment.color().equals("#d32f2f"), "generic sediment color");
+        check(sediment.title().contains("群馬県 高崎市"), "generic sediment title");
+        Map<String, Object> sedimentRel = Json.obj(Json.parse(sedimentJson.replace("\"released\":false", "\"released\":true")));
+        GenericEvents.GenericEvent sedimentReleased = GenericEvents.fromEvent(sedimentRel);
+        check(sedimentReleased.color().equals("#43a047") && sedimentReleased.title().contains("（解除）"), "generic sediment released");
+        check(GenericEvents.notifyEvent(sedimentReleased) == null, "generic sediment released not notified");
+
+        // 竜巻: 目撃情報つきの見出しと固定色
+        GenericEvents.GenericEvent tornado = GenericEvents.fromEvent(Json.obj(Json.parse(tornadoJson)));
+        check(tornado.title().equals("竜巻注意情報（目撃情報あり）"), "generic tornado witnessed title");
+        check(tornado.color().equals("#e64a19"), "generic tornado color");
+
+        // 記録的短時間大雨: 雨量の種別 (解析雨量) を併記する
+        GenericEvents.GenericEvent recordRain = GenericEvents.fromEvent(Json.obj(Json.parse(recordRainJson)));
+        check(recordRain.color().equals("#5e35b1"), "generic record-rain color");
+        check(GenericEvents.section(recordRain).body().contains("雨量（1時間）: 約100ミリ（解析雨量）"), "generic record-rain rainfall type");
+        check(GenericEvents.rainfallTypeLabel("observed").equals("観測") && GenericEvents.rainfallTypeLabel("x").isEmpty(), "generic rainfall type labels");
+
+        // 線状降水帯: 標題をそのまま見出しにする
+        GenericEvents.GenericEvent linearRain = GenericEvents.fromEvent(Json.obj(Json.parse(linearRainJson)));
+        check(linearRain.title().equals("顕著な大雨に関する福岡県気象情報"), "generic linear-rain title");
+        check(linearRain.color().equals("#5e35b1"), "generic linear-rain color");
+
+        // 火山: レベル3は橙、レベル名を併記する
+        GenericEvents.GenericEvent volcano = GenericEvents.fromEvent(Json.obj(Json.parse(volcanoJson)));
+        check(volcano.color().equals("#ef6c00"), "generic volcano color level 3");
+        check(volcano.title().equals("桜島 噴火警報・予報"), "generic volcano title");
+        check(GenericEvents.section(volcano).body().contains("噴火警戒レベル: レベル3（入山規制）"), "generic volcano level line");
+        check(GenericEvents.volcanoColor("噴火速報", null).equals("#d32f2f"), "generic volcano eruption flash color");
+
+        // 河川: 観測時刻と呼び、基準水位と出典 (国土交通省) を出す
+        GenericEvents.GenericEvent river = GenericEvents.fromEvent(Json.obj(Json.parse(riverJson)));
+        check(river.color().equals("#d32f2f"), "generic river color severity 4");
+        check(river.timeLabel().equals("観測時刻"), "generic river time label observed");
+        Models.Section riverSection = GenericEvents.section(river);
+        check(riverSection.body().contains("観測時刻: 2026/11/30 12:10"), "generic river observed time");
+        check(!riverSection.body().contains("発表時刻") && !riverSection.body().contains("発生時刻"), "generic river no announced/origin wording");
+        check(riverSection.body().contains("基準水位: 水防団待機 3m / 氾濫注意 4m / 避難判断 4.5m / 氾濫危険 5m"), "generic river thresholds");
+        check(riverSection.body().contains("現在水位: 5.2m"), "generic river current value");
+        check(riverSection.body().contains("出典: 国土交通省 川の防災情報｜A.A.S 編集電文"), "generic river source");
+        // 河川の空・欠測: 基準水位が全て null・現在値が欠測でもエラーにせず「欠測」と出す
+        Map<String, Object> riverEmpty = Json.obj(Json.parse(riverJson.replace("\"value\":5.2", "\"value\":null")
+                .replace("\"standby\":3.0,\"caution\":4.0,\"refuge\":4.5,\"danger\":5.0,\"flood\":null", "\"standby\":null,\"caution\":null,\"refuge\":null,\"danger\":null,\"flood\":null")));
+        Models.Section riverEmptySection = GenericEvents.section(GenericEvents.fromEvent(riverEmpty));
+        check(riverEmptySection.body().contains("現在水位: 欠測"), "generic river missing value");
+        check(!riverEmptySection.body().contains("基準水位"), "generic river no thresholds line when unset");
+        check(GenericEvents.sections(List.of(), 10).isEmpty(), "generic sections empty list");
+
+        // ダム: 全値欠測でも組み立てられ、放流停止は青、観測時刻と呼ぶ
+        GenericEvents.GenericEvent dam = GenericEvents.fromEvent(Json.obj(Json.parse(damJson)));
+        check(dam.color().equals("#42a5f5"), "generic dam color not discharging");
+        check(dam.title().contains("放流停止"), "generic dam title");
+        check(GenericEvents.section(dam).body().contains("貯水率: 欠測"), "generic dam missing values");
+        check(dam.timeLabel().equals("観測時刻"), "generic dam time label observed");
+
+        // 熱中症: レベル2は赤、WBGT と対象日、出典は環境省の利用明記
+        GenericEvents.GenericEvent heat = GenericEvents.fromEvent(Json.obj(Json.parse(heatJson)));
+        check(heat.color().equals("#d32f2f"), "generic heat color level 2");
+        Models.Section heatSection = GenericEvents.section(heat);
+        check(heatSection.body().contains("日最高WBGT: 33.5（前橋）"), "generic heat wbgt");
+        check(heatSection.body().contains("対象日: 当日（2026/08/15）"), "generic heat target day");
+        check(heatSection.body().contains("出典: 環境省熱中症予防情報サイトからの提供情報を利用｜A.A.S 編集電文"), "generic heat source");
+
+        // 避難 (公式・レベル4): 紫、地区は10件＋ほかN地区、出典は県ポータル
+        GenericEvents.GenericEvent evac = GenericEvents.fromEvent(Json.obj(Json.parse(evacJson)));
+        check(evac.color().equals("#8e24aa"), "generic evacuation color level 4");
+        check(evac.title().equals("避難情報 千葉県市原市"), "generic evacuation title");
+        Models.Section evacSection = GenericEvents.section(evac);
+        check(evacSection.body().contains("警戒レベル: レベル4 避難指示"), "generic evacuation level line");
+        check(evacSection.body().contains("対象地区（12地区）") && evacSection.body().contains("ほか2地区"), "generic evacuation district cap");
+        check(!evacSection.body().contains("地区11"), "generic evacuation districts truncated at 10");
+        check(evacSection.body().contains("出典: 千葉県防災ポータル｜A.A.S 編集電文"), "generic evacuation official source");
+        check(evacSection.body().contains("発表時刻: 2026/11/05 08:00"), "generic evacuation announced time");
+        // 避難の色の正典: L3 赤 / L5 黒 / レベル不明は橙 / 解除は灰
+        check(GenericEvents.evacuationColor("issued", 3.0).equals("#d32f2f"), "generic evacuation color level 3");
+        check(GenericEvents.evacuationColor("issued", 5.0).equals("#212121"), "generic evacuation color level 5");
+        check(GenericEvents.evacuationColor("issued", null).equals("#ef6c00"), "generic evacuation color no level");
+        check(GenericEvents.evacuationColor("lifted", 4.0).equals("#78909c"), "generic evacuation color lifted");
+        // 避難 (非公式フォールバック): 媒体名の出典と非公式の明示が付く
+        Map<String, Object> evacUnofficial = Json.obj(Json.parse(evacJson.replace("\"official\":true", "\"official\":false")));
+        Models.Section evacUnofficialSection = GenericEvents.section(GenericEvents.fromEvent(evacUnofficial));
+        check(evacUnofficialSection.body().contains("出典: Yahoo!天気・災害｜A.A.S 編集電文"), "generic evacuation unofficial source");
+        check(evacUnofficialSection.body().contains("非公式ソース"), "generic evacuation unofficial warning");
+
+        // ストア: 汎用種別も (key, updatedAt) で重複排除し、有効集合型の
+        // 解除 (土砂 released / 避難 lifted) で取り除かれる
+        {
+            A2s.EventStore gStore = new A2s.EventStore();
+            Map<String, Object> sed = Json.obj(Json.parse(sedimentJson));
+            check(gStore.accept(sed), "generic store accepts sediment");
+            check(!gStore.accept(sed), "generic store dedups same updatedAt");
+            check(gStore.genericEvents().size() == 1, "generic store holds sediment");
+            Map<String, Object> sedRel = Json.obj(Json.parse(sedimentJson.replace("\"released\":false", "\"released\":true")
+                    .replace("2026-11-30T03:00:00.000Z", "2026-11-30T03:30:00.000Z")));
+            check(gStore.accept(sedRel), "generic store sediment release removes");
+            check(gStore.genericEvents().isEmpty(), "generic store empty after sediment release");
+            check(!gStore.accept(sedRel), "generic store release for unknown is no change");
+            Map<String, Object> ev = Json.obj(Json.parse(evacJson));
+            check(gStore.accept(ev), "generic store accepts evacuation");
+            Map<String, Object> evLifted = Json.obj(Json.parse(evacJson.replace("\"status\":\"issued\"", "\"status\":\"lifted\"")
+                    .replace("2026-11-30T03:00:00.000Z", "2026-11-30T03:40:00.000Z")));
+            check(gStore.accept(evLifted), "generic store evacuation lifted removes");
+            check(gStore.genericEvents().isEmpty(), "generic store empty after evacuation lifted");
+        }
+
+        // 通知: 汎用種別も既存の通知経路 (NotifyEvent) に乗り、ID は
+        // 種別＋キー、鮮度判定は既存の isFresh で通る
+        {
+            List<Models.NotifyEvent> notifyEvents = GenericEvents.notifyEvents(
+                    genericJsons.stream().map(j -> Json.obj(Json.parse(j))).toList());
+            check(notifyEvents.size() == 10, "generic notify candidates 10");
+            java.util.Set<String> notifyKinds = new java.util.HashSet<>();
+            for (Models.NotifyEvent notifyEvent : notifyEvents) {
+                notifyKinds.add(notifyEvent.kind());
+                check(notifyEvent.id().startsWith(notifyEvent.kind() + ":"), "generic notify id " + notifyEvent.kind());
+                check(Notify.isFresh(notifyEvent.occurredMs(), notifyEvent.occurredMs()), "generic notify fresh " + notifyEvent.kind());
+            }
+            check(notifyKinds.equals(new java.util.HashSet<>(GenericEvents.GENERIC_KINDS)), "generic notify all kinds");
+            check(Notify.filterNew(notifyEvents, new java.util.LinkedHashSet<>()).size() == 10, "generic notify passes dedup filter");
+        }
+
+        // 無言破棄ゼロ: 全15種別を REST 応答→ストア→取り出しのパイプ
+        // ラインへ通し、どの種別も落ちないことを確認する
+        {
+            String quake15 = "{\"kind\":\"quake\",\"key\":\"551:2026/11/30 12:00:00|@36.3,139.0\",\"telegramId\":\"tg-15\",\"time\":\"2026/11/30 12:00:00\",\"announcedTime\":\"2026/11/30 12:03:00\",\"originTime\":\"2026/11/30 12:00:00\",\"hypocenter\":\"群馬県南部\",\"magnitude\":4.8,\"depthKm\":40,\"maxScale\":40,\"tsunamiKind\":\"None\",\"tsunamiText\":null,\"foreign\":false,\"issueType\":\"DetailScale\",\"issueCorrect\":\"\",\"lat\":36.3,\"lon\":139.0,\"topPoint\":null,\"topPointIsArea\":false,\"prefScales\":[],\"points\":[]," + env + "}";
+            String eew15 = "{\"kind\":\"eew\",\"key\":\"eew-id:ev15\",\"baseKey\":\"eew-id:ev15\",\"time\":\"2026/11/30 12:00:10\",\"announcedTime\":\"2026/11/30 12:00:10\",\"originTime\":\"2026/11/30 12:00:00\",\"cancel\":false,\"isWarn\":true,\"isFinal\":false,\"serial\":1,\"eventId\":\"ev15\",\"isAssumption\":false,\"hypocenter\":\"群馬県南部\",\"estScale\":45,\"estMagnitude\":5.0,\"prefs\":[\"群馬県\"],\"lat\":36.3,\"lon\":139.0,\"depthKm\":40,\"areaArrivals\":[],\"areaScales\":[]," + env + "}";
+            String tsunami15 = "{\"kind\":\"tsunami\",\"key\":\"552:tg15\",\"time\":\"2026/11/30 12:05:00\",\"cancelled\":false,\"grade\":\"Watch\",\"areas\":[{\"name\":\"千葉県内房\",\"grade\":\"Watch\",\"maxHeightLabel\":\"1m\",\"maxHeightValue\":1.0,\"arrivalLabel\":\"12:40\",\"firstHeightCondition\":null}]," + env + "}";
+            String warning15 = "{\"kind\":\"warning\",\"key\":\"warning:100000:100010\",\"officeCode\":\"100000\",\"prefName\":\"群馬県\",\"areaCode\":\"100010\",\"areaName\":\"群馬県南部\",\"reportDatetime\":\"2026-11-30T12:00:00+09:00\",\"headline\":\"\",\"warnings\":[{\"code\":\"03\",\"name\":\"大雨警報\",\"status\":\"発表\",\"severity\":3}],\"maxSeverity\":3,\"time\":\"2026-11-30T12:00:00+09:00\",\"released\":false," + env + "}";
+            String typhoon15 = "{\"kind\":\"typhoon\",\"key\":\"typhoon:TC2615\",\"tcId\":\"TC2615\",\"number\":\"15\",\"name\":\"台風第15号\",\"englishName\":\"TEST\",\"lat\":null,\"lon\":null,\"pressureHpa\":985,\"maxWindMs\":30,\"lines\":[\"台風第15号が発生しました\"],\"fields\":{},\"forecast\":null,\"time\":\"2026/11/30 09:00:00\"," + env + "}";
+            List<String> allJsons = new ArrayList<>(genericJsons);
+            allJsons.addAll(List.of(quake15, eew15, tsunami15, warning15, typhoon15));
+            List<Map<String, Object>> parsed = A2s.parseEventsResponse(Json.parse("{\"events\":[" + String.join(",", allJsons) + "]}"));
+            check(parsed.size() == 15, "pipeline parses all 15 kinds");
+            A2s.EventStore allStore = new A2s.EventStore();
+            for (Map<String, Object> event : parsed) check(allStore.accept(event), "pipeline accepts " + Json.str(event.get("kind")));
+            check(allStore.quakeEvents().size() == 1, "pipeline holds quake");
+            check(allStore.latestEewEvent(GenericEvents.timeMsOf("2026/11/30 12:00:10")) != null, "pipeline holds eew");
+            check(allStore.latestTsunamiEvent() != null, "pipeline holds tsunami");
+            check(allStore.warningEvents().size() == 1, "pipeline holds warning");
+            check(allStore.typhoonEvents().size() == 1, "pipeline holds typhoon");
+            check(allStore.genericEvents().size() == 10, "pipeline holds generic 10");
+            java.util.Set<String> heldKinds = new java.util.HashSet<>();
+            for (Map<String, Object> event : allStore.genericEvents()) heldKinds.add(Json.str(event.get("kind")));
+            check(heldKinds.equals(new java.util.HashSet<>(GenericEvents.GENERIC_KINDS)), "pipeline generic kinds complete");
+            check(GenericEvents.sections(allStore.genericEvents(), 0).size() == 10, "pipeline generic sections 10");
+            // 河川・ダムが無い状態 (本番の取り込み無効時) でも壊れない
+            A2s.EventStore noRiverStore = new A2s.EventStore();
+            check(noRiverStore.genericEvents().isEmpty() && GenericEvents.sections(noRiverStore.genericEvents(), 10).isEmpty()
+                    && GenericEvents.notifyEvents(noRiverStore.genericEvents()).isEmpty(), "pipeline empty river/dam safe");
+        }
+
+        // SSE: 汎用種別のフレームも ready 後に live ハンドラへ届く
+        {
+          try {
+            class FakeGenericConnector implements A2s.StreamConnector {
+                int connects = 0;
+                @Override public java.util.stream.Stream<String> connect(String url, String token) {
+                    connects++;
+                    if (connects > 1) return java.util.stream.Stream.empty();
+                    return java.util.stream.Stream.of(
+                            "event: ready", "data: {}", "",
+                            "event: flood", "data: " + floodJson, "");
+                }
+            }
+            A2s.EventStore sseStore = new A2s.EventStore();
+            List<Map<String, Object>> sseLive = java.util.Collections.synchronizedList(new ArrayList<>());
+            A2s.StreamClient sseClient = new A2s.StreamClient(new FakeGenericConnector(), "http://a2s.test", "tok", sseStore, sseLive::add, new long[]{1, 1, 1});
+            sseClient.start();
+            boolean gotGeneric = false;
+            for (int i = 0; i < 200 && !gotGeneric; i++) { Thread.sleep(10); gotGeneric = sseLive.size() >= 1; }
+            check(gotGeneric, "generic sse live flood delivered");
+            check(sseStore.genericEvents().size() == 1, "generic sse flood stored");
+            sseClient.stop();
+          } catch (Exception e) { check(false, "generic sse block threw: " + e); }
+        }
+
         System.out.println("ALL TESTS PASSED (" + passed + ")");
     }
 }
