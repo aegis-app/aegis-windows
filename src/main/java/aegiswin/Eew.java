@@ -176,7 +176,7 @@ public final class Eew {
         String time = Json.str(item.get("time"));
         if (cancelled(item)) {
             return new Models.Section("🚨 緊急地震速報",
-                    "緊急地震速報は取り消されました（" + time.substring(5, 16) + "）", "info");
+                    "緊急地震速報は取り消されました（" + time.substring(5, 16) + "）\n" + Attribution.eewLine(isWarn(item)), "info");
         }
         // 📡 見出しには予報/警報の区別を出す (isWarn=true が警報)
         String title = "🚨 緊急地震速報" + (isWarn(item) ? "（警報）" : "（予報）");
@@ -227,9 +227,14 @@ public final class Eew {
         if (ageMs > DANGER_MS) {
             sb.append("\n（発表から約").append(ageMs / 60_000L)
                     .append("分が経過しています。揺れは収まっている可能性があります）");
+            // 📡 出典行 (段階 5 追補 G-2)
+            sb.append("\n").append(Attribution.eewLine(isWarn(item)));
             return new Models.Section(title, sb.toString(), "warn");
         }
         sb.append("\n").append(actionGuide(estScale(item), isWarn(item)));
+        // 📡 出典行: 汎用種別と同じくイベントごとの出典を末尾に
+        // 付ける (段階 5 追補 G-2)
+        sb.append("\n").append(Attribution.eewLine(isWarn(item)));
         return new Models.Section(title, sb.toString(), "danger");
     }
 
