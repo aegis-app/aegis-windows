@@ -692,8 +692,8 @@ notifyButtons.add(notifyTest);
 panel.add(notifyButtons);
 panel.add(Box.createVerticalStrut(12));
 
-// 📡 A.A.S (Aegis Alert System) 連携
-settingsHeading(panel, "📡 A.A.S連携（Aegis Alert System）");
+// 📡 A.A.S (Aegis Alert Service) 連携
+settingsHeading(panel, "📡 A.A.S連携（Aegis Alert Service）");
 settingsHint(panel, "地震・津波・EEW・警報・台風の情報源は A.A.S のみです（完全一本化、P2P / Wolfx / 気象庁の直接取得とフォールバックはありません）。URL とトークンの両方を入力してください。未入力・到達不能のときは地震系と警報・台風の情報は表示されません（天気予報など他の機能はそのまま動作します）。環境変数 A2S_URL / A2S_TOKEN が設定されている場合はそちらが優先されます。");
 settingsHint(panel, "A.A.S URL（例: https://a2s.example.net）");
 a2sUrlField = new JTextField(prefs.get("a2s_url", ""));

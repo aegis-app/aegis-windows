@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 // ========================================
-// 📡 A2s (A.A.S / Aegis Alert System 連携)
+// 📡 A2s (A.A.S / Aegis Alert Service 連携)
 // ========================================
 // 📌 A.A.S は地震・津波・EEW を P2P / Wolfx から、気象警報・注意報と
 // 台風を気象庁から取り込み・正規化して配信する中継ハブ
