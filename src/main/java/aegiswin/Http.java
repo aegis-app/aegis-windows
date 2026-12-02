@@ -69,7 +69,11 @@ public final class Http {
             try {
                 return attempt.run();
             } catch (HttpStatusException e) {
-                if (e.status < 500) throw e;
+                if (e.status < 500) {
+                    // 📝 取得失敗はファミリー標準形式で記録する (COMMON-SPEC §6)
+                    Log.error("http", "fetch failed", e);
+                    throw e;
+                }
                 last = e;
             } catch (Exception e) {
                 last = e;
@@ -83,7 +87,10 @@ public final class Http {
                 }
             }
         }
-        throw last != null ? last : new IllegalStateException("fetch failed");
+        Exception failure = last != null ? last : new IllegalStateException("fetch failed");
+        // 📝 全試行が失敗したら原因チェーン付きで記録する (COMMON-SPEC §6)
+        Log.error("http", "fetch failed after retries", failure);
+        throw failure;
     }
 
     // 🌐 1回だけ取得して本文バイト列を返す (200 以外は HttpStatusException)。
@@ -132,6 +139,7 @@ public final class Http {
             HttpResponse<byte[]> response = CLIENT.send(request, HttpResponse.BodyHandlers.ofByteArray());
             return response.statusCode() == 200 ? response.body() : null;
         } catch (Exception e) {
+            Log.warn("http", "binary fetch failed: " + Log.describeError(e));
             return null;
         }
     }
