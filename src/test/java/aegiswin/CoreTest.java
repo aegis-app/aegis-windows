@@ -20,6 +20,24 @@ public final class CoreTest {
     }
 
     public static void main(String[] args) {
+        // log (ファミリー標準形式 COMMON-SPEC §6: JST 壁時計 + [LEVEL] [source])
+        check(Log.formatLogTime(java.time.Instant.parse("2026-12-02T05:19:33Z")).equals("2026-12-02 14:19:33 JST"), "log time is JST wall clock");
+        check(Log.formatLogLine(Log.WARN, "cwa", "本文", java.time.Instant.parse("2026-12-02T05:19:33Z"))
+                .equals("2026-12-02 14:19:33 JST [WARN] [cwa] 本文"), "log line format");
+        check(Log.formatLogLine(Log.INFO, "main", "起動", java.time.Instant.parse("2026-12-01T15:00:00Z"))
+                .equals("2026-12-02 00:00:00 JST [INFO] [main] 起動"), "log line crosses midnight in JST");
+        check(Log.formatLogLine(Log.ERROR, "http", "失敗", java.time.Instant.parse("2026-12-02T05:19:33Z"))
+                .startsWith("2026-12-02 14:19:33 JST [ERROR] [http] "), "log line error level");
+        // log error cause chain: クラス名付きで ← 連結、最大4階層まで
+        java.net.ConnectException connectRefused = new java.net.ConnectException("Connection refused");
+        connectRefused.initCause(new RuntimeException("root cause", new Exception("too deep")));
+        Exception chain = new IllegalStateException("fetch failed",
+                new java.io.IOException("connect failed", connectRefused));
+        check(Log.describeError(chain).equals("IllegalStateException: fetch failed ← IOException: connect failed"
+                + " ← ConnectException: Connection refused ← RuntimeException: root cause"), "log describeError chain capped at 4");
+        check(Log.describeError(new IllegalArgumentException("bad")).equals("IllegalArgumentException: bad"), "log describeError single");
+        check(Log.describeError(new RuntimeException()).equals("RuntimeException"), "log describeError no message");
+
         // scale
         check(Quakes.scaleToStr(45).equals("5弱"), "scale 45");
         check(Quakes.scaleToStr(70).equals("7"), "scale 70");

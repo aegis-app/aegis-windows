@@ -833,6 +833,9 @@ public final class A2s {
                     readStream(stream);
                 } catch (Exception e) {
                     // ⚠️ 接続失敗・切断はここで握り、再接続へ倒す (監視ループは落とさない)
+                    // 📝 無言で握らず、原因チェーン付きで記録する (COMMON-SPEC §6)。
+                    // トークンはログに出さない (接続 URL のみ)
+                    if (!stopped.get()) Log.warn("a2s", "stream disconnected, will reconnect: " + Log.describeError(e));
                 } finally {
                     currentStream = null;
                 }
