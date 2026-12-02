@@ -896,6 +896,18 @@ public final class CoreTest {
         // A2S 由来だけで表示できる (唯一の経路)
         List<Models.Quake> a2sOnly = Quakes.parseEarthquakes(List.of(a2sQuakeItem));
         check(a2sOnly.size() == 1 && a2sOnly.get(0).place().equals("群馬県南部") && a2sOnly.get(0).maxScale() == 40, "a2s quake standalone parses");
+        // 長周期地震動の観測情報 (lg): 変換で落とさず、詳細に最大階級・
+        // 区域別・観測点別を出す (階級は震度ではなく素の整数)
+        String a2sQuakeLgJson = a2sQuakeJson.replace("\"points\":[",
+                "\"lg\":{\"maxLgInt\":3,\"category\":2,\"areas\":[{\"pref\":\"群馬県\",\"name\":\"群馬県南部\",\"maxLgInt\":3}],\"stations\":[{\"name\":\"高崎\",\"lgInt\":3}]},\"points\":[");
+        Map<String, Object> a2sQuakeLgItem = A2s.toQuakeItem(Json.obj(Json.parse(a2sQuakeLgJson)));
+        check(Json.obj(a2sQuakeLgItem.get("lg")).size() == 4, "a2s quake keeps lg info");
+        List<Models.Quake> a2sQuakeLg = Quakes.parseEarthquakes(List.of(a2sQuakeLgItem));
+        check(a2sQuakeLg.get(0).detail().contains("長周期地震動 最大階級 3"), "a2s quake lg max shown");
+        check(a2sQuakeLg.get(0).detail().contains("群馬県南部 階級3"), "a2s quake lg area shown");
+        check(a2sQuakeLg.get(0).detail().contains("高崎 階級3"), "a2s quake lg station shown");
+        check(Quakes.lgSummary(null).isEmpty() && Quakes.lgSummary(Map.of()).isEmpty(), "quake lg summary empty when absent");
+        check(!a2sOnly.get(0).detail().contains("長周期地震動"), "a2s quake without lg has no lg wording");
 
         // 震度速報段階 (観測点なし・地域点のみ) でも県別最大震度が直結時と同じに出る
         String a2sPromptJson = a2sQuakeJson.replace("\"issueType\":\"DetailScale\"", "\"issueType\":\"ScalePrompt\"")
@@ -970,6 +982,19 @@ public final class CoreTest {
         Models.Section a2sEewExtSec = Eew.sectionFromItem(a2sEewExtItem, a2sBase + 60_000);
         check(a2sEewExtSec.body().contains("（最終報）") && a2sEewExtSec.body().contains("群馬県南部 震度5弱程度以上"),
                 "a2s eew final and open-ended range shown");
+        // 予想長周期地震動階級 (lgForecast / 区域の lgFrom・lgTo):
+        // 変換で落とさず、推定最大震度と区域別予想に併記する
+        String a2sEewLgJson = a2sEewJson.replace("\"depthKm\":40", "\"depthKm\":40,\"lgForecast\":{\"from\":3,\"to\":4}")
+                .replace("\"areaScales\":[{\"pref\":\"群馬県\",\"name\":\"群馬県南部\",\"scale\":45}]",
+                        "\"areaScales\":[{\"pref\":\"群馬県\",\"name\":\"群馬県南部\",\"scale\":45,\"lgFrom\":3,\"lgTo\":4}]");
+        Map<String, Object> a2sEewLgItem = A2s.toEewItem(Json.obj(Json.parse(a2sEewLgJson)));
+        check(Json.dbl(Json.obj(a2sEewLgItem.get("lgForecast")).get("from"), 0) == 3, "a2s eew keeps lgForecast");
+        check(Json.dbl(Json.obj(Json.arr(a2sEewLgItem.get("areas")).get(0)).get("lgFrom"), 0) == 3, "a2s eew keeps area lgFrom");
+        check(Eew.lgForecastText(a2sEewLgItem).equals("階級3〜4"), "eew lg forecast text range");
+        check(Eew.lgClassText(3, 0).equals("階級3") && Eew.lgClassText(0, 0).isEmpty(), "eew lg class text variants");
+        Models.Section a2sEewLgSec = Eew.sectionFromItem(a2sEewLgItem, a2sBase + 60_000);
+        check(a2sEewLgSec.body().contains("推定長周期地震動 階級3〜4"), "a2s eew lg forecast shown");
+        check(a2sEewLgSec.body().contains("群馬県南部 震度5弱（長周期地震動 階級3〜4）"), "a2s eew area lg shown");
         // 地点別予想 (localForecasts 相当) は areaScales からクライアント側で導出する
         Map<String, Integer> a2sLf = Eew.localForecastScales(a2sEewItem, Models.LOCATIONS);
         check(a2sLf.getOrDefault("高崎", -1) == 45 && !a2sLf.containsKey("大宮"), "a2s eew local forecasts derived from areaScales");
@@ -995,6 +1020,17 @@ public final class CoreTest {
         Map<String, Object> a2sTsuMh = Json.obj(Json.obj(Json.arr(a2sTsuValItem.get("areas")).get(0)).get("maxHeight"));
         check(Json.dbl(a2sTsuMh.get("value"), -1) == 3.0 && Json.str(a2sTsuMh.get("description")).equals("3m"), "a2s tsunami keeps maxHeightValue and derives label");
         check(Quakes.parseTsunami(List.of(a2sTsuValItem)).body().contains("予想 3m"), "a2s tsunami value-only height shown");
+        // 津波の観測値 (observations): 変換で落とさず、観測地点・高さ・
+        // 観測時刻・沖合の区別を表示する
+        String a2sTsuObsJson = a2sTsunamiJson.replace("\"areas\":[{",
+                "\"observations\":[{\"station\":\"石巻\",\"observedAt\":\"2026/11/26 08:20:00\",\"height\":0.5,\"heightLabel\":\"0.5m\",\"offshore\":false},"
+                + "{\"station\":\"沖合GPS波浪計\",\"observedAt\":\"2026/11/26 08:15:00\",\"height\":null,\"heightLabel\":\"微弱\",\"offshore\":true}],\"areas\":[{");
+        Map<String, Object> a2sTsuObsItem = A2s.toTsunamiItem(Json.obj(Json.parse(a2sTsuObsJson)));
+        check(Json.arr(a2sTsuObsItem.get("observations")).size() == 2, "a2s tsunami keeps observations");
+        Models.Section a2sTsuObsSec = Quakes.parseTsunami(List.of(a2sTsuObsItem));
+        check(a2sTsuObsSec.body().contains("津波の観測: 石巻 0.5m（08:20観測）"), "a2s tsunami coastal observation shown");
+        check(a2sTsuObsSec.body().contains("沖合GPS波浪計 微弱（08:15観測）（沖合）"), "a2s tsunami offshore observation shown");
+        check(!a2sTsuSec.body().contains("津波の観測"), "a2s tsunami without observations has no observation line");
         Models.NotifyEvent a2sTsuNotify = Notify.parseTsunamiEvent(List.of(a2sTsunamiItem));
         check(a2sTsuNotify != null && a2sTsuNotify.id().equals("tsunami:tsu-a2s-1"), "a2s tsunami notify id from telegram id");
 
@@ -1102,7 +1138,7 @@ public final class CoreTest {
         }
 
         // ----------------------------------------
-        // 📋 汎用10種別 (段階 4): ハブ types.ts の形のフィクスチャで
+        // 📋 汎用13種別 (段階 4＋カバレッジ拡張): ハブ types.ts の形のフィクスチャで
         // 検証・変換・表示・通知を通す。どの種別も無言で落とさない
         // ----------------------------------------
         String env = "\"source\":\"jma-xml\",\"sources\":[\"jma-xml\"],\"receivedAt\":\"2026-11-30T03:00:00.000Z\",\"updatedAt\":\"2026-11-30T03:00:00.000Z\"";
@@ -1121,15 +1157,23 @@ public final class CoreTest {
             evacDistricts.append("{\"name\":\"地区").append(i).append("\",\"category\":\"避難指示\",\"level\":4,\"status\":\"issued\",\"issuedAt\":null,\"households\":null,\"people\":null}");
         }
         String evacJson = "{\"kind\":\"evacuation\",\"key\":\"evacuation:12:市原市\",\"prefCode\":\"12\",\"prefName\":\"千葉県\",\"cityCode\":\"\",\"cityName\":\"市原市\",\"status\":\"issued\",\"maxLevel\":4,\"headline\":\"令和8年台風第25号\",\"announcedAt\":\"2026/11/05 08:00\",\"time\":\"2026/11/05 08:00\",\"districts\":[" + evacDistricts + "],\"totalHouseholds\":1200,\"totalPeople\":2500,\"official\":true,\"sourceUrl\":\"https://example.invalid/evac\"," + env + "}";
+        String quakeAdvisoryJson = "{\"kind\":\"quake-advisory\",\"key\":\"quake-advisory:気象庁:2026-11-30T13:00:00+09:00\",\"category\":\"nankai-temporary\",\"keyword\":\"巨大地震警戒\",\"office\":\"気象庁\",\"title\":\"南海トラフ地震臨時情報（巨大地震警戒）\",\"headline\":\"南海トラフ地震臨時情報（巨大地震警戒）を発表しました。\",\"text\":\"巨大地震の発生に警戒してください。\",\"reportDatetime\":\"2026-11-30T13:00:00+09:00\",\"time\":\"2026-11-30T13:00:00+09:00\"," + env + "}";
+        String weatherInfoJson = "{\"kind\":\"weather-info\",\"key\":\"weather-info:福岡管区気象台:2026-11-30T13:10:00+09:00\",\"office\":\"福岡管区気象台\",\"title\":\"大雨に関する福岡県気象情報\",\"category\":\"大雨\",\"areas\":[\"福岡県\"],\"reportDatetime\":\"2026-11-30T13:10:00+09:00\",\"time\":\"2026-11-30T13:10:00+09:00\",\"headline\":\"福岡県では、大雨となっています。\",\"text\":\"土砂災害に警戒してください。\"," + env + "}";
+        String powerOutageJson = "{\"kind\":\"power-outage\",\"key\":\"power-outage:tepco-pg:10\",\"utilityId\":\"tepco-pg\",\"utilityName\":\"東京電力パワーグリッド\",\"prefCode\":\"10\",\"prefName\":\"群馬県\",\"status\":\"ongoing\",\"municipalities\":[{\"name\":\"高崎市\",\"households\":1200,\"householdsLabel\":\"約1,200軒\",\"lessThan\":false,\"districts\":[{\"name\":\"倉賀野町\",\"households\":200,\"householdsLabel\":\"約200軒\",\"lessThan\":false}]},{\"name\":\"前橋市\",\"households\":null,\"householdsLabel\":\"\",\"lessThan\":false}],\"totalHouseholds\":1240,\"totalHouseholdsLabel\":\"約1,240軒\",\"reportedAt\":\"2026-11-30T13:20:00+09:00\",\"time\":\"2026-11-30T13:20:00+09:00\",\"sourceUrl\":\"https://example.invalid/teiden\",\"transition\":\"occurred\"," + env + "}";
         List<String> genericJsons = List.of(floodJson, sedimentJson, tornadoJson, recordRainJson, linearRainJson,
-                volcanoJson, riverJson, damJson, heatJson, evacJson);
+                volcanoJson, riverJson, damJson, heatJson, evacJson, quakeAdvisoryJson, weatherInfoJson, powerOutageJson);
 
-        // 種別表: 全15種別・汎用10種別の正典リスト
-        check(GenericEvents.ALL_KINDS.size() == 15, "generic all kinds 15");
-        check(GenericEvents.GENERIC_KINDS.size() == 10, "generic kinds 10");
+        // 種別表: 全18種別・汎用13種別の正典リスト
+        check(GenericEvents.ALL_KINDS.size() == 18, "generic all kinds 18");
+        check(GenericEvents.GENERIC_KINDS.size() == 13, "generic kinds 13");
         check(GenericEvents.kindLabel("record-rain").equals("記録的短時間大雨情報"), "generic kind label record-rain");
         check(GenericEvents.kindLabel("evacuation").equals("避難情報"), "generic kind label evacuation");
+        check(GenericEvents.kindLabel("quake-advisory").equals("地震関連の臨時・解説情報"), "generic kind label quake-advisory");
+        check(GenericEvents.kindLabel("weather-info").equals("気象情報"), "generic kind label weather-info");
+        check(GenericEvents.kindLabel("power-outage").equals("停電情報"), "generic kind label power-outage");
         check(!GenericEvents.isGenericKind("quake") && GenericEvents.isGenericKind("dam"), "generic kind membership");
+        check(GenericEvents.isGenericKind("quake-advisory") && GenericEvents.isGenericKind("weather-info")
+                && GenericEvents.isGenericKind("power-outage"), "generic kind membership new kinds");
 
         // 検証: 10種別すべて受理し、必須項目の欠けたものは弾く
         for (String json : genericJsons) {
@@ -1139,6 +1183,9 @@ public final class CoreTest {
         check(!A2s.isA2sEvent(Json.obj(Json.parse("{\"kind\":\"flood\",\"key\":\"x\",\"reportDatetime\":\"2026-11-30T12:00:00+09:00\"}"))), "generic flood without severity rejected");
         check(!A2s.isA2sEvent(Json.obj(Json.parse("{\"kind\":\"river\",\"key\":\"x\",\"stationCode\":\"1\"}"))), "generic river without observedAt rejected");
         check(!A2s.isA2sEvent(Json.obj(Json.parse("{\"kind\":\"evacuation\",\"key\":\"x\",\"prefName\":\"千葉県\"}"))), "generic evacuation without city rejected");
+        check(!A2s.isA2sEvent(Json.obj(Json.parse("{\"kind\":\"quake-advisory\",\"key\":\"x\"}"))), "generic quake-advisory without reportDatetime rejected");
+        check(!A2s.isA2sEvent(Json.obj(Json.parse("{\"kind\":\"weather-info\",\"key\":\"x\"}"))), "generic weather-info without reportDatetime rejected");
+        check(!A2s.isA2sEvent(Json.obj(Json.parse("{\"kind\":\"power-outage\",\"key\":\"x\",\"utilityId\":\"tepco-pg\",\"prefName\":\"群馬県\"}"))), "generic power-outage without municipalities rejected");
         check(!A2s.isA2sEvent(Json.obj(Json.parse("{\"kind\":\"something-new\",\"key\":\"x\"}"))), "generic unknown kind rejected");
 
         // 洪水: 色は severity 梯子 (4=赤)、観測所の現況、発表時刻 (発生時刻と書かない)
@@ -1240,6 +1287,55 @@ public final class CoreTest {
         check(evacUnofficialSection.body().contains("出典: Yahoo!天気・災害｜A.A.S 編集電文"), "generic evacuation unofficial source");
         check(evacUnofficialSection.body().contains("非公式ソース"), "generic evacuation unofficial warning");
 
+        // 地震関連の臨時・解説情報: キーワード「巨大地震警戒」は赤、分類と
+        // キーワードを併記し、発表時刻と呼ぶ
+        GenericEvents.GenericEvent quakeAdvisory = GenericEvents.fromEvent(Json.obj(Json.parse(quakeAdvisoryJson)));
+        check(quakeAdvisory.color().equals("#d32f2f"), "generic quake-advisory color alert keyword");
+        check(quakeAdvisory.title().equals("南海トラフ地震臨時情報（巨大地震警戒）"), "generic quake-advisory title");
+        Models.Section quakeAdvisorySection = GenericEvents.section(quakeAdvisory);
+        check(quakeAdvisorySection.body().contains("分類: 南海トラフ地震臨時情報"), "generic quake-advisory category line");
+        check(quakeAdvisorySection.body().contains("キーワード: 巨大地震警戒"), "generic quake-advisory keyword line");
+        check(quakeAdvisorySection.body().contains("発表時刻: 2026/11/30 13:00"), "generic quake-advisory announced time");
+        check(GenericEvents.quakeAdvisoryCategoryLabel("nankai-commentary").equals("南海トラフ地震関連解説情報")
+                && GenericEvents.quakeAdvisoryCategoryLabel("hokkaido-sanriku").equals("北海道・三陸沖後発地震注意情報"), "generic quake-advisory category labels");
+        check(GenericEvents.quakeAdvisoryColor("nankai-temporary", "巨大地震注意").equals("#ef6c00")
+                && GenericEvents.quakeAdvisoryColor("nankai-temporary", "調査終了").equals("#43a047")
+                && GenericEvents.quakeAdvisoryColor("nankai-commentary", null).equals("#607d8b")
+                && GenericEvents.quakeAdvisoryColor("hokkaido-sanriku", null).equals("#ef6c00"), "generic quake-advisory color ladder");
+
+        // 気象情報: 分類 (大雨) は橙、分類・対象地域を併記する
+        GenericEvents.GenericEvent weatherInfo = GenericEvents.fromEvent(Json.obj(Json.parse(weatherInfoJson)));
+        check(weatherInfo.color().equals("#ef6c00"), "generic weather-info color heavy rain");
+        check(weatherInfo.title().equals("大雨に関する福岡県気象情報"), "generic weather-info title");
+        Models.Section weatherInfoSection = GenericEvents.section(weatherInfo);
+        check(weatherInfoSection.body().contains("分類: 大雨"), "generic weather-info category line");
+        check(weatherInfoSection.body().contains("対象地域: 福岡県"), "generic weather-info areas line");
+        check(weatherInfoSection.body().contains("発表時刻: 2026/11/30 13:10"), "generic weather-info announced time");
+        check(GenericEvents.weatherInfoColor("台風").equals("#d32f2f") && GenericEvents.weatherInfoColor("低温").equals("#42a5f5")
+                && GenericEvents.weatherInfoColor("その他").equals("#607d8b"), "generic weather-info color ladder");
+
+        // 停電情報: 合計戸数・市区町村 (地区つき) ・遷移を出し、時刻は
+        // 情報時刻と呼ぶ。復旧は終端イベント (通知しない・緑)
+        GenericEvents.GenericEvent powerOutage = GenericEvents.fromEvent(Json.obj(Json.parse(powerOutageJson)));
+        check(powerOutage.color().equals("#ef6c00"), "generic power-outage color ongoing");
+        check(powerOutage.title().equals("東京電力パワーグリッド 群馬県 停電情報"), "generic power-outage title");
+        check(powerOutage.timeLabel().equals("情報時刻"), "generic power-outage time label");
+        Models.Section powerOutageSection = GenericEvents.section(powerOutage);
+        check(powerOutageSection.body().contains("合計停電戸数: 約1,240軒"), "generic power-outage total");
+        check(powerOutageSection.body().contains("高崎市 約1,200軒（倉賀野町 約200軒）"), "generic power-outage municipality with district");
+        check(powerOutageSection.body().contains("前橋市"), "generic power-outage municipality without households kept");
+        check(powerOutageSection.body().contains("遷移: 新規発生"), "generic power-outage transition line");
+        check(powerOutageSection.body().contains("情報時刻: 2026/11/30 13:20"), "generic power-outage reported time");
+        check(powerOutageSection.body().contains("出典: 東京電力パワーグリッド｜A.A.S 編集電文"), "generic power-outage source");
+        check(GenericEvents.powerOutageTransitionLabel("grew").equals("停電戸数が増加")
+                && GenericEvents.powerOutageTransitionLabel("shrank").equals("停電戸数が減少（部分復旧）")
+                && GenericEvents.powerOutageTransitionLabel("x").isEmpty(), "generic power-outage transition labels");
+        Map<String, Object> powerRecovered = Json.obj(Json.parse(powerOutageJson.replace("\"status\":\"ongoing\"", "\"status\":\"recovered\"")
+                .replace("\"transition\":\"occurred\"", "\"transition\":\"recovered\"")));
+        GenericEvents.GenericEvent powerRecoveredEvent = GenericEvents.fromEvent(powerRecovered);
+        check(powerRecoveredEvent.released() && powerRecoveredEvent.color().equals("#43a047"), "generic power-outage recovered is terminal");
+        check(GenericEvents.notifyEvent(powerRecoveredEvent) == null, "generic power-outage recovered not notified");
+
         // ストア: 汎用種別も (key, updatedAt) で重複排除し、有効集合型の
         // 解除 (土砂 released / 避難 lifted) で取り除かれる
         {
@@ -1259,6 +1355,13 @@ public final class CoreTest {
                     .replace("2026-11-30T03:00:00.000Z", "2026-11-30T03:40:00.000Z")));
             check(gStore.accept(evLifted), "generic store evacuation lifted removes");
             check(gStore.genericEvents().isEmpty(), "generic store empty after evacuation lifted");
+            Map<String, Object> po = Json.obj(Json.parse(powerOutageJson));
+            check(gStore.accept(po), "generic store accepts power-outage");
+            check(gStore.genericEvents().size() == 1, "generic store holds power-outage");
+            Map<String, Object> poRecovered = Json.obj(Json.parse(powerOutageJson.replace("\"status\":\"ongoing\"", "\"status\":\"recovered\"")
+                    .replace("2026-11-30T03:00:00.000Z", "2026-11-30T03:50:00.000Z")));
+            check(gStore.accept(poRecovered), "generic store power-outage recovered removes");
+            check(gStore.genericEvents().isEmpty(), "generic store empty after power-outage recovered");
         }
 
         // 通知: 汎用種別も既存の通知経路 (NotifyEvent) に乗り、ID は
@@ -1266,7 +1369,7 @@ public final class CoreTest {
         {
             List<Models.NotifyEvent> notifyEvents = GenericEvents.notifyEvents(
                     genericJsons.stream().map(j -> Json.obj(Json.parse(j))).toList());
-            check(notifyEvents.size() == 10, "generic notify candidates 10");
+            check(notifyEvents.size() == 13, "generic notify candidates 13");
             java.util.Set<String> notifyKinds = new java.util.HashSet<>();
             for (Models.NotifyEvent notifyEvent : notifyEvents) {
                 notifyKinds.add(notifyEvent.kind());
@@ -1274,10 +1377,10 @@ public final class CoreTest {
                 check(Notify.isFresh(notifyEvent.occurredMs(), notifyEvent.occurredMs()), "generic notify fresh " + notifyEvent.kind());
             }
             check(notifyKinds.equals(new java.util.HashSet<>(GenericEvents.GENERIC_KINDS)), "generic notify all kinds");
-            check(Notify.filterNew(notifyEvents, new java.util.LinkedHashSet<>()).size() == 10, "generic notify passes dedup filter");
+            check(Notify.filterNew(notifyEvents, new java.util.LinkedHashSet<>()).size() == 13, "generic notify passes dedup filter");
         }
 
-        // 無言破棄ゼロ: 全15種別を REST 応答→ストア→取り出しのパイプ
+        // 無言破棄ゼロ: 全18種別を REST 応答→ストア→取り出しのパイプ
         // ラインへ通し、どの種別も落ちないことを確認する
         {
             String quake15 = "{\"kind\":\"quake\",\"key\":\"551:2026/11/30 12:00:00|@36.3,139.0\",\"telegramId\":\"tg-15\",\"time\":\"2026/11/30 12:00:00\",\"announcedTime\":\"2026/11/30 12:03:00\",\"originTime\":\"2026/11/30 12:00:00\",\"hypocenter\":\"群馬県南部\",\"magnitude\":4.8,\"depthKm\":40,\"maxScale\":40,\"tsunamiKind\":\"None\",\"tsunamiText\":null,\"foreign\":false,\"issueType\":\"DetailScale\",\"issueCorrect\":\"\",\"lat\":36.3,\"lon\":139.0,\"topPoint\":null,\"topPointIsArea\":false,\"prefScales\":[],\"points\":[]," + env + "}";
@@ -1288,7 +1391,7 @@ public final class CoreTest {
             List<String> allJsons = new ArrayList<>(genericJsons);
             allJsons.addAll(List.of(quake15, eew15, tsunami15, warning15, typhoon15));
             List<Map<String, Object>> parsed = A2s.parseEventsResponse(Json.parse("{\"events\":[" + String.join(",", allJsons) + "]}"));
-            check(parsed.size() == 15, "pipeline parses all 15 kinds");
+            check(parsed.size() == 18, "pipeline parses all 18 kinds");
             A2s.EventStore allStore = new A2s.EventStore();
             for (Map<String, Object> event : parsed) check(allStore.accept(event), "pipeline accepts " + Json.str(event.get("kind")));
             check(allStore.quakeEvents().size() == 1, "pipeline holds quake");
@@ -1296,11 +1399,11 @@ public final class CoreTest {
             check(allStore.latestTsunamiEvent() != null, "pipeline holds tsunami");
             check(allStore.warningEvents().size() == 1, "pipeline holds warning");
             check(allStore.typhoonEvents().size() == 1, "pipeline holds typhoon");
-            check(allStore.genericEvents().size() == 10, "pipeline holds generic 10");
+            check(allStore.genericEvents().size() == 13, "pipeline holds generic 13");
             java.util.Set<String> heldKinds = new java.util.HashSet<>();
             for (Map<String, Object> event : allStore.genericEvents()) heldKinds.add(Json.str(event.get("kind")));
             check(heldKinds.equals(new java.util.HashSet<>(GenericEvents.GENERIC_KINDS)), "pipeline generic kinds complete");
-            check(GenericEvents.sections(allStore.genericEvents(), 0).size() == 10, "pipeline generic sections 10");
+            check(GenericEvents.sections(allStore.genericEvents(), 0).size() == 13, "pipeline generic sections 13");
             // 河川・ダムが無い状態 (本番の取り込み無効時) でも壊れない
             A2s.EventStore noRiverStore = new A2s.EventStore();
             check(noRiverStore.genericEvents().isEmpty() && GenericEvents.sections(noRiverStore.genericEvents(), 10).isEmpty()

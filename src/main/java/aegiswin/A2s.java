@@ -21,7 +21,7 @@ import java.util.function.Consumer;
 // (aegis-app/aegis-alert-system)。
 // 📌 情報源の一本化 (ユーザーの明示決定): 地震・津波・EEW・警報・
 // 台風の情報源は A.A.S のみとし、直接取得とフォールバックは持たない。
-// 📌 種別は A.A.S の全15種別を受ける。専用変換を持つ5種別以外は
+// 📌 種別は A.A.S の全18種別を受ける。専用変換を持つ5種別以外は
 // 汎用モデル (GenericEvents) で表示・通知へ流し、どの種別も無言で
 // 落とさない (Aegis 系全体統一・段階 4)
 // 天気予報そのもの・レーダー・ニュースなど対象外の機能は直接取得する。
@@ -56,7 +56,7 @@ public final class A2s {
     static final int TSUNAMI_CACHE_MAX = 5;
     static final int WARNING_CACHE_MAX = 300;
     static final int TYPHOON_CACHE_MAX = 10;
-    // 📋 汎用10種別の保持上限 (市区町村単位の避難・土砂など件数が
+    // 📋 汎用13種別の保持上限 (市区町村単位の避難・土砂など件数が
     // 増えやすい種別を含むため、警報と同じ有効集合の考え方で広めに取る)
     static final int GENERIC_CACHE_MAX = 300;
 
@@ -119,7 +119,7 @@ public final class A2s {
             // 🌀 台風: 台風ごとに1件。表示行 (lines) が本体
             case "typhoon" -> event.get("lines") instanceof List
                     && !Json.arr(event.get("lines")).isEmpty();
-            // 📋 汎用10種別: 種別ごとの同一視・表示に最低限必要な
+            // 📋 汎用13種別: 種別ごとの同一視・表示に最低限必要な
             // 項目だけを要求する (任意項目の欠落では落とさない)
             case "flood" -> !Json.str(event.get("reportDatetime")).isEmpty()
                     && event.get("severity") instanceof Number;
@@ -137,6 +137,14 @@ public final class A2s {
             case "heat" -> !Json.str(event.get("areaCode")).isEmpty();
             case "evacuation" -> !Json.str(event.get("prefName")).isEmpty()
                     && !Json.str(event.get("cityName")).isEmpty();
+            // 🌏 地震関連の臨時・解説情報 / 🌦️ 気象情報: 発表日時が本体
+            case "quake-advisory", "weather-info" ->
+                    !Json.str(event.get("reportDatetime")).isEmpty();
+            // 🔌 停電情報: 事業者×都道府県が1件。復旧イベント
+            // (status: "recovered") は市区町村が空でもこの形を満たす
+            case "power-outage" -> !Json.str(event.get("utilityId")).isEmpty()
+                    && !Json.str(event.get("prefName")).isEmpty()
+                    && event.get("municipalities") instanceof List;
             default -> false;
         };
     }
@@ -234,6 +242,36 @@ public final class A2s {
         String tsunamiText = Json.str(event.get("tsunamiText"));
         if (!tsunamiText.isEmpty()) item.put("tsunamiText", tsunamiText);
         if (Json.bool(event.get("foreign"))) item.put("foreign", true);
+        // 📳 長周期地震動の観測情報 (lg、VXSE62 由来)。持たない経路では
+        // 欠落するため、ある場合だけ落とさず持ち込む (表示は Quakes)
+        if (event.get("lg") instanceof Map) {
+            Map<String, Object> lg = Json.obj(event.get("lg"));
+            Map<String, Object> converted = new LinkedHashMap<>();
+            converted.put("maxLgInt", (long) Json.dbl(lg.get("maxLgInt"), 0));
+            if (lg.get("category") instanceof Number) {
+                converted.put("category", (long) ((Number) lg.get("category")).doubleValue());
+            }
+            List<Object> lgAreas = new ArrayList<>();
+            for (Object areaObj : Json.arr(lg.get("areas"))) {
+                Map<String, Object> area = Json.obj(areaObj);
+                Map<String, Object> convertedArea = new LinkedHashMap<>();
+                convertedArea.put("pref", Json.str(area.get("pref")));
+                convertedArea.put("name", Json.str(area.get("name")));
+                convertedArea.put("maxLgInt", (long) Json.dbl(area.get("maxLgInt"), 0));
+                lgAreas.add(convertedArea);
+            }
+            converted.put("areas", lgAreas);
+            List<Object> lgStations = new ArrayList<>();
+            for (Object stationObj : Json.arr(lg.get("stations"))) {
+                Map<String, Object> station = Json.obj(stationObj);
+                Map<String, Object> convertedStation = new LinkedHashMap<>();
+                convertedStation.put("name", Json.str(station.get("name")));
+                convertedStation.put("lgInt", (long) Json.dbl(station.get("lgInt"), 0));
+                lgStations.add(convertedStation);
+            }
+            converted.put("stations", lgStations);
+            item.put("lg", converted);
+        }
         return item;
     }
 
@@ -272,6 +310,14 @@ public final class A2s {
             if (area.get("scaleTo") instanceof Number) {
                 converted.put("scaleTo", (long) ((Number) area.get("scaleTo")).doubleValue());
             }
+            // 📳 区域ごとの予想長周期地震動階級 (1〜4 の素の整数)。
+            // 概念が無い経路・区域では欠落または null のため付けない
+            if (area.get("lgFrom") instanceof Number) {
+                converted.put("lgFrom", (long) ((Number) area.get("lgFrom")).doubleValue());
+            }
+            if (area.get("lgTo") instanceof Number) {
+                converted.put("lgTo", (long) ((Number) area.get("lgTo")).doubleValue());
+            }
             areas.add(converted);
             byPref.put(Json.str(area.get("pref")), converted);
         }
@@ -302,6 +348,17 @@ public final class A2s {
         if (!eventId.isEmpty()) item.put("eventId", eventId);
         item.put("earthquake", earthquake);
         item.put("areas", areas);
+        // 📳 予想長周期地震動階級のイベント最大 (lgForecast、1〜4 の
+        // 素の整数)。DMDSS 経路だけが持つため、ある場合だけ持ち込む
+        if (event.get("lgForecast") instanceof Map) {
+            Map<String, Object> lgForecast = Json.obj(event.get("lgForecast"));
+            Map<String, Object> converted = new LinkedHashMap<>();
+            converted.put("from", (long) Json.dbl(lgForecast.get("from"), 0));
+            if (lgForecast.get("to") instanceof Number) {
+                converted.put("to", (long) ((Number) lgForecast.get("to")).doubleValue());
+            }
+            item.put("lgForecast", converted);
+        }
         return item;
     }
 
@@ -344,6 +401,24 @@ public final class A2s {
         item.put("time", Json.str(event.get("time")));
         item.put("cancelled", Json.bool(event.get("cancelled")));
         item.put("areas", areas);
+        // 🌊 津波の観測値 (VTSE51 沿岸 / VTSE52 沖合由来)。予報だけの
+        // イベントでは欠落するため、ある場合だけ落とさず持ち込む
+        if (event.get("observations") instanceof List) {
+            List<Object> observations = new ArrayList<>();
+            for (Object obsObj : Json.arr(event.get("observations"))) {
+                Map<String, Object> obs = Json.obj(obsObj);
+                Map<String, Object> converted = new LinkedHashMap<>();
+                converted.put("station", Json.str(obs.get("station")));
+                converted.put("observedAt", Json.str(obs.get("observedAt")));
+                if (obs.get("height") instanceof Number) {
+                    converted.put("height", ((Number) obs.get("height")).doubleValue());
+                }
+                converted.put("heightLabel", Json.str(obs.get("heightLabel")));
+                converted.put("offshore", Json.bool(obs.get("offshore")));
+                observations.add(converted);
+            }
+            item.put("observations", observations);
+        }
         return item;
     }
 
@@ -380,11 +455,13 @@ public final class A2s {
                 warningUpdatedAt.remove(identity);
                 return warnings.remove(identity) != null;
             }
-            // 📋 汎用種別のうち有効集合型 (土砂・熱中症・避難) の解除
-            // イベントは警報と同じく保持せず、保持中の対象を取り除く。
-            // 避難の解除は released ではなく status: "lifted" で届く
+            // 📋 汎用種別のうち有効集合型 (土砂・熱中症・避難・停電) の
+            // 解除・復旧イベントは警報と同じく保持せず、保持中の対象を
+            // 取り除く。避難の解除は released ではなく status:
+            // "lifted"、停電の復旧は status: "recovered" で届く
             boolean genericReleased = ("sediment".equals(kind) || "heat".equals(kind)) && Json.bool(event.get("released"))
-                    || "evacuation".equals(kind) && "lifted".equals(Json.str(event.get("status")));
+                    || "evacuation".equals(kind) && "lifted".equals(Json.str(event.get("status")))
+                    || "power-outage".equals(kind) && "recovered".equals(Json.str(event.get("status")));
             if (genericReleased) {
                 String identity = Json.str(event.get("key"));
                 genericUpdatedAt.remove(identity);
@@ -420,7 +497,7 @@ public final class A2s {
                     cap = TYPHOON_CACHE_MAX;
                 }
                 default -> {
-                    // 📋 汎用10種別 (検証で汎用種別と確定している)
+                    // 📋 汎用13種別 (検証で汎用種別と確定している)
                     if (GenericEvents.isGenericKind(kind)) {
                         map = generics;
                         updated = genericUpdatedAt;
@@ -511,7 +588,7 @@ public final class A2s {
             return new ArrayList<>(typhoons.values());
         }
 
-        // 📋 保持中の汎用10種別イベントを返す (現在有効な集合。
+        // 📋 保持中の汎用13種別イベントを返す (現在有効な集合。
         // 解除済みの対象は取り除かれている)
         synchronized List<Map<String, Object>> genericEvents() {
             return new ArrayList<>(generics.values());
@@ -568,7 +645,7 @@ public final class A2s {
         return STORE.typhoonEvents();
     }
 
-    // 📋 A.A.S 由来の汎用10種別イベントをそのまま返す。未受信なら空リスト
+    // 📋 A.A.S 由来の汎用13種別イベントをそのまま返す。未受信なら空リスト
     public static List<Map<String, Object>> genericEvents() {
         return STORE.genericEvents();
     }
@@ -865,7 +942,7 @@ public final class A2s {
                         replay = false;
                         continue;
                     }
-                    // 📡 フレーム種別はイベント種別そのもの。全15種別を
+                    // 📡 フレーム種別はイベント種別そのもの。全18種別を
                     // 受け、種別で落とすことはしない
                     if (!GenericEvents.ALL_KINDS.contains(frame.type())) continue;
                     Object parsed;

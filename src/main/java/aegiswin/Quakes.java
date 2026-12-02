@@ -169,6 +169,36 @@ public final class Quakes {
         return sb.toString();
     }
 
+    // 📳 長周期地震動の観測情報 (lg、VXSE62 由来) の表示文。階級は
+    // 震度階級とは別の長周期地震動階級 (1〜4 の素の整数)。区域別・
+    // 観測点別は各5件まで出し、超過分は「ほかN件」と明示する
+    static String lgSummary(Map<String, Object> lg) {
+        if (lg == null || lg.isEmpty()) return "";
+        int maxLg = (int) Json.dbl(lg.get("maxLgInt"), 0);
+        StringBuilder sb = new StringBuilder("長周期地震動 最大階級 ").append(maxLg > 0 ? String.valueOf(maxLg) : "不明");
+        List<Object> areas = Json.arr(lg.get("areas"));
+        if (!areas.isEmpty()) {
+            List<String> parts = new ArrayList<>();
+            for (Object areaObj : areas.subList(0, Math.min(5, areas.size()))) {
+                Map<String, Object> area = Json.obj(areaObj);
+                parts.add(Json.str(area.get("name"), Json.str(area.get("pref"))) + " 階級" + (int) Json.dbl(area.get("maxLgInt"), 0));
+            }
+            int rest = areas.size() - parts.size();
+            sb.append(" / 区域別: ").append(String.join("、", parts)).append(rest > 0 ? " ほか" + rest + "区域" : "");
+        }
+        List<Object> stations = Json.arr(lg.get("stations"));
+        if (!stations.isEmpty()) {
+            List<String> parts = new ArrayList<>();
+            for (Object stationObj : stations.subList(0, Math.min(5, stations.size()))) {
+                Map<String, Object> station = Json.obj(stationObj);
+                parts.add(Json.str(station.get("name")) + " 階級" + (int) Json.dbl(station.get("lgInt"), 0));
+            }
+            int rest = stations.size() - parts.size();
+            sb.append(" / 観測点別: ").append(String.join("、", parts)).append(rest > 0 ? " ほか" + rest + "地点" : "");
+        }
+        return sb.toString();
+    }
+
     // ----------------------------------------
     // 🌏 地震のパースと統合
     // ----------------------------------------
@@ -417,6 +447,15 @@ public final class Quakes {
         }
         // 📍 観測点情報と実測値 (DetailScale の points のみを観測点として扱う)
         detail.append(" / ").append(observationPointsNote(detailPointsOf(sorted), maxScale));
+        // 📳 長周期地震動の観測情報 (lg) は粘着保持する: 長周期情報を
+        // 持たない続報で消さないよう、統合群のいずれかが持てば採る
+        for (Map<String, Object> item : sorted) {
+            Map<String, Object> lg = Json.obj(item.get("lg"));
+            if (!lg.isEmpty()) {
+                detail.append(" / ").append(lgSummary(lg));
+                break;
+            }
+        }
         // 🌏 市区町村が一致する観測点の震度を「○○市の震度」として
         // 優先表示する。これはその市区町村の観測点の実測値そのもの
         // なので「実測」と明示する
@@ -523,6 +562,28 @@ public final class Quakes {
             level = "warn";
         } else {
             body = TsunamiLabels.gradeLabel(grade) + ": " + names;
+        }
+        // 🌊 津波の観測値 (沿岸・沖合) があれば落とさず出す (10件まで、
+        // 超過分は「ほかN件」と明示する)
+        List<Object> observations = Json.arr(item.get("observations"));
+        if (!observations.isEmpty()) {
+            List<String> parts = new ArrayList<>();
+            for (Object obsObj : observations.subList(0, Math.min(10, observations.size()))) {
+                Map<String, Object> obs = Json.obj(obsObj);
+                String height = Json.str(obs.get("heightLabel"));
+                if (height.isEmpty() && obs.get("height") instanceof Number) {
+                    double value = ((Number) obs.get("height")).doubleValue();
+                    height = (value == Math.floor(value) ? String.valueOf((long) value) : String.valueOf(value)) + "m";
+                }
+                String observedAt = Json.str(obs.get("observedAt"));
+                String part = Json.str(obs.get("station"))
+                        + (height.isEmpty() ? "" : " " + height)
+                        + (observedAt.length() >= 16 ? "（" + observedAt.substring(11, 16) + "観測）" : "")
+                        + (Json.bool(obs.get("offshore")) ? "（沖合）" : "");
+                parts.add(part);
+            }
+            int rest = observations.size() - parts.size();
+            body += "\n津波の観測: " + String.join("、", parts) + (rest > 0 ? " ほか" + rest + "件" : "");
         }
         // 📡 出典行: 汎用種別と同じくイベントごとの出典を末尾に
         // 付ける (段階 5 追補 G-2)。発表なし (空) のセクションには
