@@ -76,6 +76,22 @@ public final class Eew {
         return (int) Json.dbl(area.get("scaleTo"), -1);
     }
 
+    // 📳 長周期地震動階級の表示文 (1〜4 の素の整数。震度階級表では
+    // なく素の整数として読む)。to が無ければ from の単独表記
+    static String lgClassText(int from, int to) {
+        if (from <= 0) return "";
+        if (to > 0 && to != from) return "階級" + from + "〜" + to;
+        return "階級" + from;
+    }
+
+    // 📳 EEW の予想長周期地震動階級 (lgForecast)。持たない経路では
+    // item に無いため空文字 (表示しない)
+    static String lgForecastText(Map<String, Object> item) {
+        Map<String, Object> lgForecast = Json.obj(item.get("lgForecast"));
+        if (lgForecast.isEmpty()) return "";
+        return lgClassText((int) Json.dbl(lgForecast.get("from"), 0), (int) Json.dbl(lgForecast.get("to"), 0));
+    }
+
     // 🌏 区域の予想震度範囲の表示文 (下限〜上限。scaleTo=99 は「程度以上」)
     static String scaleRangeText(int scale, int scaleTo) {
         if (scale <= 0) return "";
@@ -194,6 +210,9 @@ public final class Eew {
             else if (estDepth > 0) sb.append(" / 推定深さ 約").append((int) estDepth).append("km");
             int est = estScale(item);
             if (est > 0) sb.append(" / 推定最大震度 ").append(Quakes.scaleToStr(est));
+            // 📳 予想長周期地震動階級 (DMDSS 由来のみ)。あれば落とさず出す
+            String lgForecast = lgForecastText(item);
+            if (!lgForecast.isEmpty()) sb.append(" / 推定長周期地震動 ").append(lgForecast);
             int serialNumber = serial(item);
             if (serialNumber > 0) sb.append(" / 第").append(serialNumber).append("報");
             if (isAssumption(item)) sb.append(" / 仮定震源要素による推定");
@@ -215,7 +234,11 @@ public final class Eew {
                 String name = Json.str(area.get("name"));
                 // 📳 上限 (scaleTo) があれば範囲として出す (99 は「程度以上」)
                 if (scale > 0 && !name.isEmpty()) {
-                    areaScales.add(name + " " + scaleRangeText(scale, areaScaleTo(area)));
+                    String entry = name + " " + scaleRangeText(scale, areaScaleTo(area));
+                    // 📳 区域ごとの予想長周期地震動階級があれば併記する
+                    String lg = lgClassText((int) Json.dbl(area.get("lgFrom"), 0), (int) Json.dbl(area.get("lgTo"), 0));
+                    if (!lg.isEmpty()) entry += "（長周期地震動 " + lg + "）";
+                    areaScales.add(entry);
                 }
             }
             if (!areaScales.isEmpty()) sb.append("\n地域別予想震度（推定）: ").append(String.join("、", areaScales));

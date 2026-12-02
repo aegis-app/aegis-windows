@@ -7,12 +7,13 @@ import java.util.Map;
 import java.util.Set;
 
 // ========================================
-// 📋 GenericEvents (汎用種別: 詳細モデルを持たない10種別の共通表示)
+// 📋 GenericEvents (汎用種別: 詳細モデルを持たない13種別の共通表示)
 // ========================================
-// 📌 A.A.S の15種別のうち、専用表示を持つ5種別 (quake / eew /
-// tsunami / warning / typhoon) 以外の10種別 (flood / sediment /
+// 📌 A.A.S の18種別のうち、専用表示を持つ5種別 (quake / eew /
+// tsunami / warning / typhoon) 以外の13種別 (flood / sediment /
 // tornado / record-rain / linear-rain / volcano / river / dam /
-// heat / evacuation) を、種別ごとのラベル・色の表と1つの共通
+// heat / evacuation / quake-advisory / weather-info /
+// power-outage) を、種別ごとのラベル・色の表と1つの共通
 // レンダラで扱う (Android 版の GenericPayload、bosai の
 // AdvisoryItem と同じ汎用モデル。Aegis 系全体統一・段階 4)。
 // 専用変換を10個並べるのではなく、変換は「タイトル・本文行・
@@ -30,21 +31,26 @@ import java.util.Set;
 public final class GenericEvents {
     private GenericEvents() {}
 
-    // 📦 A.A.S の全15種別 (ハブ src/types.ts の EVENT_KINDS と同一)
+    // 📦 A.A.S の全18種別 (ハブ src/types.ts の EVENT_KINDS と同一)
     public static final List<String> ALL_KINDS = List.of(
             "quake", "eew", "tsunami", "warning", "typhoon",
             "flood", "sediment", "tornado", "record-rain", "linear-rain",
-            "volcano", "river", "dam", "heat", "evacuation");
+            "volcano", "river", "dam", "heat", "evacuation",
+            "quake-advisory", "weather-info", "power-outage");
 
-    // 📋 汎用モデルで扱う10種別
+    // 📋 汎用モデルで扱う13種別
     public static final List<String> GENERIC_KINDS = List.of(
             "flood", "sediment", "tornado", "record-rain", "linear-rain",
-            "volcano", "river", "dam", "heat", "evacuation");
+            "volcano", "river", "dam", "heat", "evacuation",
+            "quake-advisory", "weather-info", "power-outage");
 
     private static final Set<String> GENERIC_SET = new LinkedHashSet<>(GENERIC_KINDS);
 
     // 🏃 避難情報の地区表示上限 (Bot の EVACUATION_DISTRICT_LIMIT と同一)
     static final int EVACUATION_DISTRICT_LIMIT = 10;
+
+    // 🔌 停電情報の市区町村表示上限 (超過分は「ほかN市区町村」と明示する)
+    static final int POWER_OUTAGE_MUNICIPALITY_LIMIT = 10;
 
     // 🌊 洪水予報の観測所表示上限 (Bot と同一)
     static final int FLOOD_STATION_LIMIT = 8;
@@ -71,6 +77,9 @@ public final class GenericEvents {
             case "dam" -> "ダム情報";
             case "heat" -> "熱中症警戒アラート";
             case "evacuation" -> "避難情報";
+            case "quake-advisory" -> "地震関連の臨時・解説情報";
+            case "weather-info" -> "気象情報";
+            case "power-outage" -> "停電情報";
             default -> "防災情報";
         };
     }
@@ -87,6 +96,9 @@ public final class GenericEvents {
             case "river", "dam" -> "🏞️";
             case "heat" -> "🌡️";
             case "evacuation" -> "🏃";
+            case "quake-advisory" -> "🌏";
+            case "weather-info" -> "🌦️";
+            case "power-outage" -> "🔌";
             default -> "📢";
         };
     }
@@ -242,6 +254,9 @@ public final class GenericEvents {
             case "dam" -> dam(event, key);
             case "heat" -> heat(event, key);
             case "evacuation" -> evacuation(event, key);
+            case "quake-advisory" -> quakeAdvisory(event, key);
+            case "weather-info" -> weatherInfo(event, key);
+            case "power-outage" -> powerOutage(event, key);
             default -> null;
         };
     }
@@ -500,6 +515,132 @@ public final class GenericEvents {
         if (announced.isEmpty()) announced = Json.str(event.get("time"));
         return new GenericEvent("evacuation", key, evacuationColor(Json.str(event.get("status")), maxLevel), title,
                 lines, "発表時刻", displayTime(announced), timeMsOf(announced), lifted, sourceLine);
+    }
+
+    // 🌏 地震関連の臨時・解説情報の系統名 (ハブの category の表示名)
+    static String quakeAdvisoryCategoryLabel(String category) {
+        return switch (category == null ? "" : category) {
+            case "nankai-temporary" -> "南海トラフ地震臨時情報";
+            case "nankai-commentary" -> "南海トラフ地震関連解説情報";
+            case "hokkaido-sanriku" -> "北海道・三陸沖後発地震注意情報";
+            default -> "地震関連の臨時・解説情報";
+        };
+    }
+
+    // 🌏 地震関連の臨時・解説情報の色: 臨時情報のキーワードで決め、
+    // キーワードが無い系統 (解説情報・北海道三陸沖) は系統で決める
+    static String quakeAdvisoryColor(String category, String keyword) {
+        if ("巨大地震警戒".equals(keyword)) return "#d32f2f";
+        if ("巨大地震注意".equals(keyword)) return "#ef6c00";
+        if ("調査中".equals(keyword)) return "#f9a825";
+        if ("調査終了".equals(keyword)) return "#43a047";
+        if ("hokkaido-sanriku".equals(category)) return "#ef6c00";
+        return "#607d8b";
+    }
+
+    // 🌏 地震関連の臨時・解説情報 (南海トラフ臨時情報・関連解説情報・
+    // 北海道・三陸沖後発地震注意情報)
+    private static GenericEvent quakeAdvisory(Map<String, Object> event, String key) {
+        String category = Json.str(event.get("category"));
+        String keyword = Json.str(event.get("keyword"));
+        List<String> lines = new ArrayList<>();
+        addMeta(lines, metaLine(
+                "分類: " + quakeAdvisoryCategoryLabel(category),
+                keyword.isEmpty() ? null : "キーワード: " + keyword,
+                Json.str(event.get("office")).isEmpty() ? null : "発表官署: " + Json.str(event.get("office"))));
+        addTextLines(lines, Json.str(event.get("headline")), Json.str(event.get("text")));
+        String title = Json.str(event.get("title"));
+        if (title.isEmpty()) title = quakeAdvisoryCategoryLabel(category);
+        return report("quake-advisory", key, quakeAdvisoryColor(category, keyword), title, lines, event, false, JMA_SOURCE);
+    }
+
+    // 🌦️ 気象情報の色 (分類ごと)
+    static String weatherInfoColor(String category) {
+        return switch (category == null ? "" : category) {
+            case "台風" -> "#d32f2f";
+            case "大雨", "高温" -> "#ef6c00";
+            case "大雪・暴風雪" -> "#5e35b1";
+            case "少雨" -> "#f9a825";
+            case "低温" -> "#42a5f5";
+            default -> "#607d8b";
+        };
+    }
+
+    // 🌦️ 気象情報 (顕著な大雨以外の大雨・大雪・台風・高温・低温・
+    // 少雨・早期天候などの気象情報電文)
+    private static GenericEvent weatherInfo(Map<String, Object> event, String key) {
+        String category = Json.str(event.get("category"));
+        List<String> lines = new ArrayList<>();
+        List<String> areas = strList(event.get("areas"));
+        addMeta(lines, metaLine(
+                category.isEmpty() ? null : "分類: " + category,
+                areas.isEmpty() ? null : "対象地域: " + String.join("、", areas),
+                Json.str(event.get("office")).isEmpty() ? null : "発表官署: " + Json.str(event.get("office"))));
+        addTextLines(lines, Json.str(event.get("headline")), Json.str(event.get("text")));
+        String title = Json.str(event.get("title"));
+        if (title.isEmpty()) title = "気象情報";
+        return report("weather-info", key, weatherInfoColor(category), title, lines, event, false, JMA_SOURCE);
+    }
+
+    // 🔄 停電情報の遷移の表示名 (ハブが配信時にだけ付ける注記)
+    static String powerOutageTransitionLabel(String transition) {
+        return switch (transition == null ? "" : transition) {
+            case "occurred" -> "新規発生";
+            case "grew" -> "停電戸数が増加";
+            case "shrank" -> "停電戸数が減少（部分復旧）";
+            case "changed" -> "内訳が変化";
+            case "recovered" -> "全復旧";
+            default -> "";
+        };
+    }
+
+    // 🔌 停電情報 (有効集合型。復旧は status: "recovered" の配信専用
+    // イベントで届き、ストアからは取り除かれる)
+    private static GenericEvent powerOutage(Map<String, Object> event, String key) {
+        boolean recovered = "recovered".equals(Json.str(event.get("status")));
+        String transition = powerOutageTransitionLabel(Json.str(event.get("transition")));
+        List<String> lines = new ArrayList<>();
+        String total = Json.str(event.get("totalHouseholdsLabel"));
+        if (total.isEmpty() && event.get("totalHouseholds") instanceof Number) {
+            total = "約" + (long) ((Number) event.get("totalHouseholds")).doubleValue() + "軒";
+        }
+        addMeta(lines, metaLine(
+                recovered ? "状態: 復旧" : "状態: 停電中",
+                transition.isEmpty() ? null : "遷移: " + transition,
+                total.isEmpty() ? null : "合計停電戸数: " + total));
+        List<Object> municipalities = Json.arr(event.get("municipalities"));
+        if (!municipalities.isEmpty()) {
+            List<String> parts = new ArrayList<>();
+            for (Object municipalityObj : municipalities.subList(0, Math.min(POWER_OUTAGE_MUNICIPALITY_LIMIT, municipalities.size()))) {
+                Map<String, Object> municipality = Json.obj(municipalityObj);
+                String label = Json.str(municipality.get("householdsLabel"));
+                if (label.isEmpty() && municipality.get("households") instanceof Number) {
+                    label = (long) ((Number) municipality.get("households")).doubleValue() + "戸";
+                }
+                String part = Json.str(municipality.get("name")) + (label.isEmpty() ? "" : " " + label);
+                List<Object> districts = Json.arr(municipality.get("districts"));
+                if (!districts.isEmpty()) {
+                    List<String> districtParts = new ArrayList<>();
+                    for (Object districtObj : districts) {
+                        Map<String, Object> district = Json.obj(districtObj);
+                        String districtLabel = Json.str(district.get("householdsLabel"));
+                        districtParts.add(Json.str(district.get("name")) + (districtLabel.isEmpty() ? "" : " " + districtLabel));
+                    }
+                    part += "（" + String.join("、", districtParts) + "）";
+                }
+                parts.add(part);
+            }
+            int rest = municipalities.size() - parts.size();
+            lines.add("停電中の市区町村: " + String.join("、", parts) + (rest > 0 ? " ほか" + rest + "市区町村" : ""));
+        }
+        if (!Json.str(event.get("sourceUrl")).isEmpty()) lines.add("出典ページ: " + Json.str(event.get("sourceUrl")));
+        String utilityName = Json.str(event.get("utilityName"), "電力会社");
+        String title = (utilityName + " " + Json.str(event.get("prefName")) + " 停電情報" + (recovered ? "（復旧）" : "")).trim();
+        String reported = Json.str(event.get("reportedAt"));
+        if (reported.isEmpty()) reported = Json.str(event.get("time"));
+        String sourceLine = "出典: " + utilityName + "｜A.A.S 編集電文";
+        return new GenericEvent("power-outage", key, recovered ? "#43a047" : "#ef6c00", title, lines,
+                "情報時刻", displayTime(reported), timeMsOf(reported), recovered, sourceLine);
     }
 
     private static List<String> strList(Object value) {
