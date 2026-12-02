@@ -7,13 +7,13 @@ import java.util.Map;
 import java.util.Set;
 
 // ========================================
-// 📋 GenericEvents (汎用種別: 詳細モデルを持たない13種別の共通表示)
+// 📋 GenericEvents (汎用種別: 詳細モデルを持たない14種別の共通表示)
 // ========================================
-// 📌 A.A.S の18種別のうち、専用表示を持つ5種別 (quake / eew /
-// tsunami / warning / typhoon) 以外の13種別 (flood / sediment /
+// 📌 A.A.S の19種別のうち、専用表示を持つ5種別 (quake / eew /
+// tsunami / warning / typhoon) 以外の14種別 (flood / sediment /
 // tornado / record-rain / linear-rain / volcano / river / dam /
 // heat / evacuation / quake-advisory / weather-info /
-// power-outage) を、種別ごとのラベル・色の表と1つの共通
+// power-outage / telecom-outage) を、種別ごとのラベル・色の表と1つの共通
 // レンダラで扱う (Android 版の GenericPayload、bosai の
 // AdvisoryItem と同じ汎用モデル。Aegis 系全体統一・段階 4)。
 // 専用変換を10個並べるのではなく、変換は「タイトル・本文行・
@@ -31,18 +31,18 @@ import java.util.Set;
 public final class GenericEvents {
     private GenericEvents() {}
 
-    // 📦 A.A.S の全18種別 (ハブ src/types.ts の EVENT_KINDS と同一)
+    // 📦 A.A.S の全19種別 (ハブ src/types.ts の EVENT_KINDS と同一)
     public static final List<String> ALL_KINDS = List.of(
             "quake", "eew", "tsunami", "warning", "typhoon",
             "flood", "sediment", "tornado", "record-rain", "linear-rain",
             "volcano", "river", "dam", "heat", "evacuation",
-            "quake-advisory", "weather-info", "power-outage");
+            "quake-advisory", "weather-info", "power-outage", "telecom-outage");
 
-    // 📋 汎用モデルで扱う13種別
+    // 📋 汎用モデルで扱う14種別
     public static final List<String> GENERIC_KINDS = List.of(
             "flood", "sediment", "tornado", "record-rain", "linear-rain",
             "volcano", "river", "dam", "heat", "evacuation",
-            "quake-advisory", "weather-info", "power-outage");
+            "quake-advisory", "weather-info", "power-outage", "telecom-outage");
 
     private static final Set<String> GENERIC_SET = new LinkedHashSet<>(GENERIC_KINDS);
 
@@ -51,6 +51,9 @@ public final class GenericEvents {
 
     // 🔌 停電情報の市区町村表示上限 (超過分は「ほかN市区町村」と明示する)
     static final int POWER_OUTAGE_MUNICIPALITY_LIMIT = 10;
+
+    // 📶 通信障害情報の影響エリア表示上限 (超過分は「ほかNエリア」と明示する)
+    static final int TELECOM_OUTAGE_AREA_LIMIT = 10;
 
     // 🌊 洪水予報の観測所表示上限 (Bot と同一)
     static final int FLOOD_STATION_LIMIT = 8;
@@ -80,6 +83,7 @@ public final class GenericEvents {
             case "quake-advisory" -> "地震関連の臨時・解説情報";
             case "weather-info" -> "気象情報";
             case "power-outage" -> "停電情報";
+            case "telecom-outage" -> "通信障害情報";
             default -> "防災情報";
         };
     }
@@ -99,6 +103,7 @@ public final class GenericEvents {
             case "quake-advisory" -> "🌏";
             case "weather-info" -> "🌦️";
             case "power-outage" -> "🔌";
+            case "telecom-outage" -> "📶";
             default -> "📢";
         };
     }
@@ -257,6 +262,7 @@ public final class GenericEvents {
             case "quake-advisory" -> quakeAdvisory(event, key);
             case "weather-info" -> weatherInfo(event, key);
             case "power-outage" -> powerOutage(event, key);
+            case "telecom-outage" -> telecomOutage(event, key);
             default -> null;
         };
     }
@@ -640,6 +646,70 @@ public final class GenericEvents {
         if (reported.isEmpty()) reported = Json.str(event.get("time"));
         String sourceLine = "出典: " + utilityName + "｜A.A.S 編集電文";
         return new GenericEvent("power-outage", key, recovered ? "#43a047" : "#ef6c00", title, lines,
+                "情報時刻", displayTime(reported), timeMsOf(reported), recovered, sourceLine);
+    }
+
+
+    // 📶 通信障害情報の状態の表示名 (ハブの状態値をそのまま出さず、
+    // 出典の文言へ写す。degraded = ご利用しづらい / down = ご利用
+    // いただけない / recovered = 復旧)
+    static String telecomOutageStatusLabel(String status) {
+        return switch (status == null ? "" : status) {
+            case "degraded" -> "ご利用しづらい";
+            case "down" -> "ご利用いただけない";
+            case "recovered" -> "復旧";
+            default -> "";
+        };
+    }
+
+    // 📶 通信障害情報の色: 状態の梯子 (停電情報と同じ3色。
+    // down = 赤 / degraded = 橙 / recovered = 緑)
+    static String telecomOutageColor(String status) {
+        return switch (status == null ? "" : status) {
+            case "down" -> "#d32f2f";
+            case "recovered" -> "#43a047";
+            default -> "#ef6c00";
+        };
+    }
+
+    // 📶 通信障害情報 (有効集合型。スコープは事業者。復旧は
+    // status: "recovered" の配信専用イベントで届き、ストアからは
+    // 取り除かれる。停電情報と同じ作法)
+    private static GenericEvent telecomOutage(Map<String, Object> event, String key) {
+        String status = Json.str(event.get("status"));
+        boolean recovered = "recovered".equals(status);
+        String statusLabel = telecomOutageStatusLabel(status);
+        List<String> lines = new ArrayList<>();
+        addMeta(lines, metaLine(
+                statusLabel.isEmpty() ? null : "状態: " + statusLabel));
+        List<Object> areas = Json.arr(event.get("areas"));
+        if (!areas.isEmpty()) {
+            List<String> parts = new ArrayList<>();
+            for (Object areaObj : areas.subList(0, Math.min(TELECOM_OUTAGE_AREA_LIMIT, areas.size()))) {
+                Map<String, Object> area = Json.obj(areaObj);
+                String part = Json.str(area.get("name"));
+                // 📍 県単位の状態はドコモの行だけが持つ。状態の無い行
+                // には付けない (出典に無い状態を作らない)
+                String areaStatus = telecomOutageStatusLabel(Json.str(area.get("status")));
+                if (!areaStatus.isEmpty()) part += "（" + areaStatus + "）";
+                parts.add(part);
+            }
+            int rest = areas.size() - parts.size();
+            lines.add("影響エリア: " + String.join("、", parts) + (rest > 0 ? " ほか" + rest + "エリア" : ""));
+        }
+        if (!Json.str(event.get("detail")).isEmpty()) lines.add("概要: " + Json.str(event.get("detail")));
+        if (!Json.str(event.get("startedAt")).isEmpty()) lines.add("発生時刻: " + displayTime(Json.str(event.get("startedAt"))));
+        if (!Json.str(event.get("endedAt")).isEmpty()) lines.add("復旧時刻: " + displayTime(Json.str(event.get("endedAt"))));
+        if (!Json.str(event.get("sourceUrl")).isEmpty()) lines.add("出典ページ: " + Json.str(event.get("sourceUrl")));
+        String carrierName = Json.str(event.get("carrierName"), "通信事業者");
+        String title = (carrierName + " 通信障害情報" + (recovered ? "（復旧）" : "")).trim();
+        // 🕐 時刻は出典データの時点 (reportedAt。ドコモは出典に無い
+        // ため null で、その場合は代表時刻 time へ倒す) を停電情報と
+        // 同じく「情報時刻」と呼ぶ
+        String reported = Json.str(event.get("reportedAt"));
+        if (reported.isEmpty()) reported = Json.str(event.get("time"));
+        String sourceLine = "出典: " + carrierName + "｜A.A.S 編集電文";
+        return new GenericEvent("telecom-outage", key, telecomOutageColor(status), title, lines,
                 "情報時刻", displayTime(reported), timeMsOf(reported), recovered, sourceLine);
     }
 

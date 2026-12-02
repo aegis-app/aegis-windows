@@ -21,7 +21,7 @@ import java.util.function.Consumer;
 // (aegis-app/aegis-alert-system)。
 // 📌 情報源の一本化 (ユーザーの明示決定): 地震・津波・EEW・警報・
 // 台風の情報源は A.A.S のみとし、直接取得とフォールバックは持たない。
-// 📌 種別は A.A.S の全18種別を受ける。専用変換を持つ5種別以外は
+// 📌 種別は A.A.S の全19種別を受ける。専用変換を持つ5種別以外は
 // 汎用モデル (GenericEvents) で表示・通知へ流し、どの種別も無言で
 // 落とさない (Aegis 系全体統一・段階 4)
 // 天気予報そのもの・レーダー・ニュースなど対象外の機能は直接取得する。
@@ -56,7 +56,7 @@ public final class A2s {
     static final int TSUNAMI_CACHE_MAX = 5;
     static final int WARNING_CACHE_MAX = 300;
     static final int TYPHOON_CACHE_MAX = 10;
-    // 📋 汎用13種別の保持上限 (市区町村単位の避難・土砂など件数が
+    // 📋 汎用14種別の保持上限 (市区町村単位の避難・土砂など件数が
     // 増えやすい種別を含むため、警報と同じ有効集合の考え方で広めに取る)
     static final int GENERIC_CACHE_MAX = 300;
 
@@ -119,7 +119,7 @@ public final class A2s {
             // 🌀 台風: 台風ごとに1件。表示行 (lines) が本体
             case "typhoon" -> event.get("lines") instanceof List
                     && !Json.arr(event.get("lines")).isEmpty();
-            // 📋 汎用13種別: 種別ごとの同一視・表示に最低限必要な
+            // 📋 汎用14種別: 種別ごとの同一視・表示に最低限必要な
             // 項目だけを要求する (任意項目の欠落では落とさない)
             case "flood" -> !Json.str(event.get("reportDatetime")).isEmpty()
                     && event.get("severity") instanceof Number;
@@ -145,6 +145,11 @@ public final class A2s {
             case "power-outage" -> !Json.str(event.get("utilityId")).isEmpty()
                     && !Json.str(event.get("prefName")).isEmpty()
                     && event.get("municipalities") instanceof List;
+            // 📶 通信障害情報: 事業者×案件が1件。復旧イベント
+            // (status: "recovered") はエリアが空でもこの形を満たす
+            case "telecom-outage" -> !Json.str(event.get("carrier")).isEmpty()
+                    && !Json.str(event.get("carrierName")).isEmpty()
+                    && event.get("areas") instanceof List;
             default -> false;
         };
     }
@@ -455,13 +460,14 @@ public final class A2s {
                 warningUpdatedAt.remove(identity);
                 return warnings.remove(identity) != null;
             }
-            // 📋 汎用種別のうち有効集合型 (土砂・熱中症・避難・停電) の
+            // 📋 汎用種別のうち有効集合型 (土砂・熱中症・避難・停電・通信障害) の
             // 解除・復旧イベントは警報と同じく保持せず、保持中の対象を
             // 取り除く。避難の解除は released ではなく status:
-            // "lifted"、停電の復旧は status: "recovered" で届く
+            // "lifted"、停電・通信障害の復旧は status: "recovered" で届く
             boolean genericReleased = ("sediment".equals(kind) || "heat".equals(kind)) && Json.bool(event.get("released"))
                     || "evacuation".equals(kind) && "lifted".equals(Json.str(event.get("status")))
-                    || "power-outage".equals(kind) && "recovered".equals(Json.str(event.get("status")));
+                    || "power-outage".equals(kind) && "recovered".equals(Json.str(event.get("status")))
+                    || "telecom-outage".equals(kind) && "recovered".equals(Json.str(event.get("status")));
             if (genericReleased) {
                 String identity = Json.str(event.get("key"));
                 genericUpdatedAt.remove(identity);
@@ -497,7 +503,7 @@ public final class A2s {
                     cap = TYPHOON_CACHE_MAX;
                 }
                 default -> {
-                    // 📋 汎用13種別 (検証で汎用種別と確定している)
+                    // 📋 汎用14種別 (検証で汎用種別と確定している)
                     if (GenericEvents.isGenericKind(kind)) {
                         map = generics;
                         updated = genericUpdatedAt;
@@ -588,7 +594,7 @@ public final class A2s {
             return new ArrayList<>(typhoons.values());
         }
 
-        // 📋 保持中の汎用13種別イベントを返す (現在有効な集合。
+        // 📋 保持中の汎用14種別イベントを返す (現在有効な集合。
         // 解除済みの対象は取り除かれている)
         synchronized List<Map<String, Object>> genericEvents() {
             return new ArrayList<>(generics.values());
@@ -645,7 +651,7 @@ public final class A2s {
         return STORE.typhoonEvents();
     }
 
-    // 📋 A.A.S 由来の汎用13種別イベントをそのまま返す。未受信なら空リスト
+    // 📋 A.A.S 由来の汎用14種別イベントをそのまま返す。未受信なら空リスト
     public static List<Map<String, Object>> genericEvents() {
         return STORE.genericEvents();
     }
@@ -942,7 +948,7 @@ public final class A2s {
                         replay = false;
                         continue;
                     }
-                    // 📡 フレーム種別はイベント種別そのもの。全18種別を
+                    // 📡 フレーム種別はイベント種別そのもの。全19種別を
                     // 受け、種別で落とすことはしない
                     if (!GenericEvents.ALL_KINDS.contains(frame.type())) continue;
                     Object parsed;
