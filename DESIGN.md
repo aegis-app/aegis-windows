@@ -4,7 +4,7 @@
 
 ## 📖 位置づけ
 
-- AEGIS の Windows デスクトップクライアント。地震・津波・EEW・警報・台風は A.A.S（Aegis Alert System）からのみ取得し、天気予報などは気象庁・Open-Meteo から取得する（直接取得モード）。または AEGIS サーバー（Python版/Java版の `serve`）の `/api/briefing` を表示する（サーバーモード）
+- AEGIS の Windows デスクトップクライアント。地震・津波・EEW・警報・台風は A.A.S（Aegis Alert Service）からのみ取得し、天気予報などは気象庁・Open-Meteo から取得する（直接取得モード）。または AEGIS サーバー（Python版/Java版の `serve`）の `/api/briefing` を表示する（サーバーモード）
 - 旧実装 v1.12.1 の **全機能を再現する** ことを絶対条件としてゼロから書き直した。再現できなかった機能はない（対応表参照）
 
 ## 🧱 技術構成

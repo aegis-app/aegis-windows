@@ -861,7 +861,7 @@ public final class CoreTest {
             check(gSec45 != null && gSec45.body().contains("強い揺れに備え、頭を守り安全な場所へ移動してください。"), "eew section guide scale45 strong");
         }
 
-        // ===== v1.11.0: A2S (Aegis Alert System) 完全一本化 =====
+        // ===== v1.11.0: A2S (Aegis Alert Service) 完全一本化 =====
         // バージョン定数
         check(Models.VERSION.equals("1.0.0"), "version restarted at 1.0.0");
         long a2sBase = Http.parseP2pTimeMs("2026/11/26 08:00:00");
