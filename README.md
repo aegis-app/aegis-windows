@@ -27,7 +27,7 @@ Java 21 + Swing、**標準ライブラリのみ**（外部依存ゼロ）で動�
 - 緊急地震速報は **（予報）/（警報）の区別** を表示: A2S イベントの `isWarn` で判別。報番号・仮定震源要素の有無も本文に明示し、通知タイトルにも区別を出す。末尾の行動文言は推定最大震度で出し分ける（5弱以上は強い文言、震度4は中間の文言、震度3以下は注意喚起のみ。震度不明時は警報なら強い文言、予報なら注意喚起のみ）
 - **A.A.S（Aegis Alert System）が地震・津波・EEW・警報・台風の唯一の情報源**（完全一本化）: 地震・津波・EEW・警報・台風を正規化して配信する中継ハブ A.A.S のみから取得し、P2P / Wolfx / 気象庁警報の直接取得は持たない（フォールバックなし）。主経路は SSE（`/v1/stream`）の常時接続で、切断時は再接続し、再接続時の再生で取りこぼしを回収する。履歴参照は REST（`/v1/events`）で回収する。接続直後の再生イベントは初期同期として取り込むだけで、新規通知にはならない。EEW の地点別予想は A.A.S では生成されないため、材料の `areaScales`（上限 `scaleTo` 込み）からクライアント側で導出する。有効化は設定式で、**設定タブで A.A.S の URL とトークンを入力したときだけ有効**（環境変数 `A2S_URL` / `A2S_TOKEN` があればそちらを優先）。未設定・到達不能時は地震系と警報・台風の情報は出ないが、天気など他の機能はそのまま動作する
 - **気象警報・注意報**: 設定地点の警報表示（天気カード）と警報のトレイ通知も A.A.S 経由。警報は一次細分区域ごとの有効集合として保持し、解除は SSE の解除イベントで取り除く。地点との対応付けは A.A.S が返す区域情報（`prefName` / `areaName`）で行い、特定できない区域は県内全域へ拡大解釈しない。警報通知の出し分けは A.A.S の `severity`（特別警報=4 / 警報=3 / 注意報=2）を使う。台風の表示は A.A.S の表示行（`lines`）を使う
-- **レーダー**: RainViewer の気象レーダー＋気象庁ナウキャスト併用（地理院地図に重ねて 3×3 タイル合成、地点切替可）。フレームが古い場合は注記を付ける
+- **レーダー**: 気象庁ナウキャストを主ソース、RainViewer を副ソース（フォールバック）として表示（地理院地図に重ねて 3×3 タイル合成、地点切替可）。フレームが古い場合は注記を付ける
 - **ニュース**: NHK ニュースから防災関連を優先した要約一覧（クリックでブラウザで開く）
 - **設定**: 直接取得 / AEGISサーバーモードの切替、サーバーURL、サーバー接続テスト、接続テスト（自己診断）、テスト表示（デモ）、通知・トレイ常駐の設定、A.A.S連携（URL・トークン）、地点の追加（都道府県→地域区分は気象庁予報から候補を取得する選択式。取得できない場合は自由入力）
 - 表示中は **5分ごとに自動更新**。設定はユーザー設定（Preferences）に保存される
@@ -73,7 +73,7 @@ jpackage --type app-image --name AEGIS --input . --main-jar aegis-win.jar --main
 
 ## 🧪 テスト
 
-- 単体テスト **654件**（`src/test/java/aegiswin/CoreTest.java`、JUnit を使わない main 方式・外部依存なし）: 震度変換、地震のグルーピング/マージ、津波、EEW（鮮度・格下げ・到達予想・地点別予想）、警報・台風の A.A.S 変換、汎用14種別の検証・変換・通知と全19種別の無言破棄ゼロ検証、天気（気象庁予報・Open-Meteo のモデル指定と接尾辞キー）、レーダー、ニュース、通知判定、A.A.S のイベント変換・ストア・SSE 解析をフィクスチャで検証
+- 単体テスト **711件**（`src/test/java/aegiswin/CoreTest.java`、JUnit を使わない main 方式・外部依存なし）: 震度変換、地震のグルーピング/マージ、津波、EEW（鮮度・格下げ・到達予想・地点別予想）、警報・台風の A.A.S 変換、汎用14種別の検証・変換・通知と全19種別の無言破棄ゼロ検証、天気（気象庁予報・Open-Meteo のモデル指定と接尾辞キー）、レーダー、ニュース、通知判定、A.A.S のイベント変換・ストア・SSE 解析をフィクスチャで検証
 - CI（GitHub Actions、Ubuntu + Temurin 21）で `./build.sh`（コンパイル＋テスト＋jar＋`--version` スモーク）を実行
 - ⚠ GUI の実機表示と Windows 実機での動作は未検証（開発環境に Windows がないため）。問題があればスクリーンショットで教えてください
 - ⚠ 開発VM内では Java プロセスの直接通信が許可されていないため、ライブ取得は実データフィクスチャで代替検証しています（通常の Windows PC では標準の HttpClient で取得できます）
@@ -87,7 +87,7 @@ jpackage --type app-image --name AEGIS --input . --main-jar aegis-win.jar --main
 - `src/main/java/aegiswin/Eew.java` — EEW（A.A.S 経由、到達予想・地点別予想の導出）
 - `src/main/java/aegiswin/Weather.java` — 気象（気象庁予報 / Open-Meteo / A.A.S 経由の警報・台風の変換）
 - `src/main/java/aegiswin/Briefing.java` — ブリーフィング集約 / AEGISサーバーモード
-- `src/main/java/aegiswin/Radar.java` — 気象レーダー（RainViewer / 地理院 / 気象庁ナウキャスト）
+- `src/main/java/aegiswin/Radar.java` — 気象レーダー（気象庁ナウキャスト主 / RainViewer 副 / 地理院）
 - `src/main/java/aegiswin/News.java` — ニュース要約（NHK RSS）
 - `src/main/java/aegiswin/Notify.java` — 通知（新規イベント判定・重複排除）
 - `src/main/java/aegiswin/A2s.java` — A.A.S 連携（SSE クライアント・REST 履歴取得・イベント変換・重複判定。全19種別の唯一の取得経路）
@@ -95,7 +95,7 @@ jpackage --type app-image --name AEGIS --input . --main-jar aegis-win.jar --main
 - `src/main/java/aegiswin/Main.java` — Swing GUI
 - `src/main/java/aegiswin/UiFormat.java` — UI整形ヘルパー（色・文字列整形など、画面部品に依存しない純粋関数）
 - `src/main/java/aegiswin/Json.java` / `ProxySupport.java` — 軽量JSON / 環境プロキシ対応
-- `src/test/java/aegiswin/CoreTest.java` — 単体テスト（654件）
+- `src/test/java/aegiswin/CoreTest.java` — 単体テスト（711件）
 - `src/main/resources/aegiswin/intensity-stations.csv` — 震度観測点データ（同梱データ資産。生成は `tools/gen-intensity-stations.py`）
 
 ## 🔗 関連
