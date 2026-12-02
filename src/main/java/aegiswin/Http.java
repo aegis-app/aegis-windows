@@ -213,8 +213,8 @@ public final class Http {
         List<Source> sources = new ArrayList<>(List.of(
                 new Source("気象庁 予報", "https://www.jma.go.jp/bosai/forecast/data/forecast/100000.json", false),
                 new Source("Open-Meteo", "https://api.open-meteo.com/v1/forecast?latitude=36.3219&longitude=139.0023&current=temperature_2m&forecast_days=1&timezone=Asia%2FTokyo&models=jma_seamless,ecmwf_ifs025", false),
-                new Source("RainViewer（レーダー）", "https://api.rainviewer.com/public/weather-maps.json", false),
-                new Source("気象庁 ナウキャスト（レーダー第2ソース）", "https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N1.json", false),
+                new Source("RainViewer（レーダー副ソース）", "https://api.rainviewer.com/public/weather-maps.json", false),
+                new Source("気象庁 ナウキャスト（レーダー主ソース）", "https://www.jma.go.jp/bosai/jmatile/data/nowc/targetTimes_N1.json", false),
                 new Source("NHK RSS（ニュース）", "https://www3.nhk.or.jp/rss/news/cat0.xml", true)));
         String base = serverBase == null ? "" : serverBase.trim();
         if (!base.isEmpty()) {

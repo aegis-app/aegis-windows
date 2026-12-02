@@ -651,7 +651,38 @@ public final class CoreTest {
         Models.JmaNowcastFrame jf = Radar.parseTargetTimes(tt);
         check(jf != null && jf.basetime().equals("20261122010000") && jf.validtime().equals("20261122010000"), "jma targetTimes latest");
         check(Radar.parseTargetTimes(Json.parse("[{\"basetime\":\"x\",\"validtime\":\"y\",\"elements\":[\"other\"]}]")) == null, "jma targetTimes without hrpns null");
+        // フレーム選択は家族共通方式: 実況 (basetime == validtime) のうち
+        // validtime 最大を選ぶ。配列順は信用せず、予報エントリは対象外
+        Object tt2 = Json.parse("[{\"basetime\":\"20261122005500\",\"validtime\":\"20261122005500\",\"elements\":[\"hrpns\"]},{\"basetime\":\"20261122010000\",\"validtime\":\"20261122010500\",\"elements\":[\"hrpns\"]},{\"basetime\":\"20261122010000\",\"validtime\":\"20261122010000\",\"elements\":[\"hrpns\"]}]");
+        Models.JmaNowcastFrame jf2 = Radar.parseTargetTimes(tt2);
+        check(jf2 != null && jf2.validtime().equals("20261122010000"), "jma targetTimes picks max actual validtime");
+        check(Radar.parseTargetTimes(Json.parse("[{\"basetime\":\"20261122010000\",\"validtime\":\"20261122010500\",\"elements\":[\"hrpns\"]}]")) == null, "jma targetTimes forecast-only null");
         check(Radar.JMA_NOWCAST_NOTE.contains("z8") && Radar.RAINVIEWER_RESOLUTION_NOTE.contains("z7"), "radar resolution notes");
+
+        // レーダーの主副: 主 (気象庁ナウキャスト) が使えれば副は使わない。
+        // 一部欠落でも主を維持し、全損・フレーム無しのときだけ副へ倒す
+        check(!Radar.needsRainViewerFallback(true, 9), "radar fallback not needed when jma full");
+        check(!Radar.needsRainViewerFallback(true, 3), "radar fallback not needed when jma partial");
+        check(Radar.needsRainViewerFallback(true, 0), "radar fallback when jma tiles all missing");
+        check(Radar.needsRainViewerFallback(false, 0), "radar fallback when jma frame missing");
+
+        // 都道府県コード表: 原則は都道府県番号の XX0000 で、例外は
+        // 北海道=016000 / 鹿児島県=460100 / 沖縄県=471000 の3件だけ
+        // (460000 は気象庁に存在せず予報 JSON が 404 になる)
+        check(Models.PREFECTURES.length == 47, "prefectures count 47");
+        for (int i = 0; i < Models.PREFECTURES.length; i++) {
+            String name = Models.PREFECTURES[i][0];
+            String expected = switch (name) {
+                case "北海道" -> "016000";
+                case "鹿児島県" -> "460100";
+                case "沖縄県" -> "471000";
+                default -> String.format("%02d0000", i + 1);
+            };
+            check(Models.PREFECTURES[i][1].equals(expected), "prefecture code " + name);
+        }
+        check(Models.PREFECTURES[0][1].equals("016000"), "prefecture code hokkaido exception");
+        check(Models.PREFECTURES[45][1].equals("460100"), "prefecture code kagoshima exception");
+        check(Models.PREFECTURES[46][1].equals("471000"), "prefecture code okinawa exception");
 
         // C-7: タイル部分欠落の注記
         check(Radar.tileCoverageNote("レーダー", 4, 4).isEmpty(), "tile coverage full no note");
