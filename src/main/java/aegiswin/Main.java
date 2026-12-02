@@ -1206,7 +1206,7 @@ radarImageLabel = new JLabel("レーダーを読み込んでいません", JLabe
 radarImageLabel.setForeground(SUB);
 radarImageLabel.setFont(FONT);
 panel.add(radarImageLabel, BorderLayout.CENTER);
-radarInfoLabel = new JLabel("レーダー: RainViewer＋気象庁ナウキャスト併用 / 地図: 国土地理院");
+radarInfoLabel = new JLabel("レーダー: 気象庁ナウキャスト（主）＋RainViewer（副・フォールバック） / 地図: 国土地理院");
 radarInfoLabel.setForeground(SUB);
 radarInfoLabel.setFont(FONT);
 radarInfoLabel.setBorder(BorderFactory.createEmptyBorder(4, 12, 8, 12));
@@ -1234,26 +1234,21 @@ statusLabel.setText("レーダーを取得中…");
 new SwingWorker<BufferedImage, Void>() {
 private Models.RadarFrame frame;
 private Models.JmaNowcastFrame jmaFrame;
+private boolean jmaShown;
+private boolean rainShown;
 private String error;
 private String note = "";
 
 @Override
 protected BufferedImage doInBackground() {
-// 🌦️ RainViewer を主ソース、気象庁ナウキャストを第2
-// ソース (解像度補完＋フォールバック) として併用する。
+// 🌦️ 気象庁ナウキャストを主ソースとして先に取得し、表示する。
+// RainViewer は副ソースで、主のフレームが無い場合と、フレームは
+// あってもタイルが1枚も取得できなかった場合だけ使う。
 // 失敗は明示する
 try {
-frame = Radar.frame();
+jmaFrame = Radar.jmaNowcastFrame();
 } catch (Exception e) {
 error = Http.friendlyError(e);
-}
-try {
-jmaFrame = Radar.jmaNowcastFrame();
-} catch (Exception ignored) {}
-if (frame == null && jmaFrame == null) {
-error = "RainViewer・気象庁ナウキャストの両方で取得できませんでした"
-+ (error!= null? "：" + error: "");
-return null;
 }
 int zoom = 8;
 int[] center = Geo.tileXY(loc.lat(), loc.lon(), zoom);
@@ -1281,9 +1276,9 @@ gotBase++;
 StringBuilder notes = new StringBuilder();
 String baseNote = Radar.tileCoverageNote("地図", 9, gotBase);
 if (!baseNote.isEmpty()) notes.append(baseNote);
-// 🌦️ 気象庁ナウキャスト (z8 ネイティブ) を先に描き、解像度を補完する
-if (jmaFrame!= null) {
+// 🌦️ 主ソース: 気象庁ナウキャスト (z8 ネイティブ) を描く
 int gotJma = 0;
+if (jmaFrame!= null) {
 for (int dy = -1; dy <= 1; dy++) {
 for (int dx = -1; dx <= 1; dx++) {
 byte[] bytes = Http.fetchBytes(Radar.jmaNowcastTileUrl(
@@ -1302,6 +1297,21 @@ String jmaNote = Radar.tileCoverageNote("気象庁ナウキャスト", 9, gotJma
 if (!jmaNote.isEmpty()) {
 if (notes.length() > 0) notes.append(" / ");
 notes.append(jmaNote);
+}
+}
+jmaShown = gotJma > 0;
+// 📡 副ソース: RainViewer は主ソースが使えない場合だけ取得して描く
+if (Radar.needsRainViewerFallback(jmaFrame!= null, gotJma)) {
+try {
+frame = Radar.frame();
+} catch (Exception e) {
+if (error == null) error = Http.friendlyError(e);
+}
+if (jmaFrame == null && frame == null) {
+error = "気象庁ナウキャスト・RainViewerの両方で取得できませんでした"
++ (error!= null? "：" + error: "");
+graphics.dispose();
+return null;
 }
 }
 // 📡 レーダー (RainViewer) は z7 までしかタイルが無い
@@ -1328,6 +1338,7 @@ if (!rainNote.isEmpty()) {
 if (notes.length() > 0) notes.append(" / ");
 notes.append(rainNote);
 }
+rainShown = gotRain > 0;
 }
 note = notes.toString();
 // 📍 地点マーカー: 小数タイル座標から算出した実位置に
@@ -1363,27 +1374,39 @@ radarImageLabel.setText("");
 java.text.SimpleDateFormat whenFormat = new java.text.SimpleDateFormat("M月d日 H:mm", java.util.Locale.JAPAN);
 whenFormat.setTimeZone(java.util.TimeZone.getTimeZone("Asia/Tokyo"));
 StringBuilder info = new StringBuilder();
-if (frame!= null) {
-String when = whenFormat.format(new java.util.Date(frame.timeEpochSec() * 1000));
+if (jmaShown) {
+// 🌦️ 主ソース: 気象庁ナウキャストで表示している旨を明示する。
+// validtime は UTC のため、UTC として解釈してから JST 表示にする
+String validtime = jmaFrame.validtime();
+String when = validtime;
+String ageNote = "";
+try {
+java.text.SimpleDateFormat validFormat = new java.text.SimpleDateFormat("yyyyMMddHHmmss", java.util.Locale.JAPAN);
+validFormat.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+java.util.Date parsed = validFormat.parse(validtime);
+if (parsed!= null) {
+when = whenFormat.format(parsed);
 // 🕐 フレームの相対時刻 (約N分前の観測。古い場合は注記つき) を併記する
+ageNote = Radar.frameAgeNote(parsed.getTime() / 1000, System.currentTimeMillis());
+}
+} catch (Exception ignored) {}
+info.append("レーダー時刻： ").append(when)
+.append(ageNote.isEmpty()? "": "（" + ageNote + "）");
+info.append(" / レーダー: 気象庁ナウキャスト（主ソース／")
+.append(Radar.JMA_NOWCAST_NOTE).append("）");
+} else if (rainShown) {
+// 📡 フォールバック: RainViewer (副ソース) で表示している旨を明示する
+String when = whenFormat.format(new java.util.Date(frame.timeEpochSec() * 1000));
 String ageNote = Radar.frameAgeNote(frame.timeEpochSec(), System.currentTimeMillis());
 info.append("レーダー時刻： ").append(when)
 .append(ageNote.isEmpty()? "": "（" + ageNote + "）");
-info.append(" / レーダー: RainViewer＋気象庁ナウキャスト併用（")
-.append(Radar.RAINVIEWER_RESOLUTION_NOTE).append("／")
-.append(Radar.JMA_NOWCAST_NOTE).append("）");
-} else {
-// 🌦️ フォールバック: 気象庁ナウキャストのみで表示している旨を明示する
-String validtime = jmaFrame.validtime();
-String when = validtime;
-try {
-java.util.Date parsed = new java.text.SimpleDateFormat("yyyyMMddHHmmss", java.util.Locale.JAPAN).parse(validtime);
-if (parsed!= null) when = whenFormat.format(parsed);
-} catch (Exception ignored) {}
-info.append("レーダー時刻： ").append(when)
-.append(" / レーダー: 気象庁ナウキャストのみ（RainViewerを取得できなかったためフォールバック表示中")
+info.append(" / レーダー: RainViewer（気象庁ナウキャストを取得できなかったためフォールバック表示中")
 .append(error!= null? "：" + error: "").append("／")
-.append(Radar.JMA_NOWCAST_NOTE).append("）");
+.append(Radar.RAINVIEWER_RESOLUTION_NOTE).append("）");
+} else {
+// ⚠ フレームは取れたがタイルが両ソースとも取得できなかった
+// 場合 (欠落の内訳は後段の注記で明示する)
+info.append("レーダー: 降水レーダーのタイルを取得できませんでした");
 }
 info.append("（").append(loc.name()).append("付近） / 地図: 国土地理院");
 if (!note.isEmpty()) info.append(" / ⚠ ").append(note);
