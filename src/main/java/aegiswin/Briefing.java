@@ -8,7 +8,7 @@ import java.util.concurrent.Future;
 // ========================================
 // 📰 Briefing (ブリーフィング集約 / AEGISサーバーモード)
 // ========================================
-// 📌 天気・津波・台風・汎用14種別・EEW・地震を並列取得し、表示順に組み立てる。
+// 📌 天気・津波・台風・汎用15種別・EEW・地震を並列取得し、表示順に組み立てる。
 // 先頭には一括把握のための「現在のまとめ」カードを置く。
 public final class Briefing {
     private Briefing() {}
@@ -20,7 +20,7 @@ public final class Briefing {
         Future<Models.Section> tsunamiFuture = Http.FETCH_POOL.submit(() -> Quakes.tsunamiSection());
         Future<Models.EewInfo> eewFuture = Http.FETCH_POOL.submit(() -> Eew.eewInfo());
         Future<Models.Section> typhoonFuture = Http.FETCH_POOL.submit(() -> Weather.typhoonSection());
-        // 📋 汎用14種別 (洪水・土砂・避難など) は共通モデルでカード化する
+        // 📋 汎用15種別 (洪水・土砂・避難など) は共通モデルでカード化する
         Future<List<Models.Section>> genericFuture = Http.FETCH_POOL.submit(() -> GenericEvents.sectionsFromStore(10));
         Future<List<Models.Quake>> quakesFuture = Http.FETCH_POOL.submit(() -> Quakes.quakeItems(3));
         List<Models.Section> weatherSections = new ArrayList<>();
