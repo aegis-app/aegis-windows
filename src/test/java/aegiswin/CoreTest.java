@@ -1169,7 +1169,7 @@ public final class CoreTest {
         }
 
         // ----------------------------------------
-        // 📋 汎用14種別 (段階 4＋カバレッジ拡張＋通信障害): ハブ types.ts の形のフィクスチャで
+        // 📋 汎用15種別 (段階 4＋カバレッジ拡張＋通信障害＋道路規制): ハブ types.ts の形のフィクスチャで
         // 検証・変換・表示・通知を通す。どの種別も無言で落とさない
         // ----------------------------------------
         String env = "\"source\":\"jma-xml\",\"sources\":[\"jma-xml\"],\"receivedAt\":\"2026-11-30T03:00:00.000Z\",\"updatedAt\":\"2026-11-30T03:00:00.000Z\"";
@@ -1193,21 +1193,26 @@ public final class CoreTest {
         String powerOutageJson = "{\"kind\":\"power-outage\",\"key\":\"power-outage:tepco-pg:10\",\"utilityId\":\"tepco-pg\",\"utilityName\":\"東京電力パワーグリッド\",\"prefCode\":\"10\",\"prefName\":\"群馬県\",\"status\":\"ongoing\",\"municipalities\":[{\"name\":\"高崎市\",\"households\":1200,\"householdsLabel\":\"約1,200軒\",\"lessThan\":false,\"districts\":[{\"name\":\"倉賀野町\",\"households\":200,\"householdsLabel\":\"約200軒\",\"lessThan\":false}]},{\"name\":\"前橋市\",\"households\":null,\"householdsLabel\":\"\",\"lessThan\":false}],\"totalHouseholds\":1240,\"totalHouseholdsLabel\":\"約1,240軒\",\"reportedAt\":\"2026-11-30T13:20:00+09:00\",\"time\":\"2026-11-30T13:20:00+09:00\",\"sourceUrl\":\"https://example.invalid/teiden\",\"transition\":\"occurred\"," + env + "}";
 
         String telecomOutageJson = "{\"kind\":\"telecom-outage\",\"key\":\"telecom-outage:docomo:kanto-koshinetsu:20261130\",\"carrier\":\"docomo\",\"carrierName\":\"NTTドコモ\",\"status\":\"degraded\",\"areas\":[{\"name\":\"群馬県\",\"status\":\"down\"},{\"name\":\"埼玉県\",\"status\":\"degraded\"}],\"startedAt\":\"2026-11-30T13:30:00+09:00\",\"endedAt\":null,\"detail\":\"対象サービス: 携帯電話サービス / 原因: 設備故障\",\"reportedAt\":null,\"time\":\"2026-11-30T13:30:00+09:00\",\"sourceUrl\":\"https://example.invalid/docomo-status\"," + env + "}";
-        String telecomRakutenJson = "{\"kind\":\"telecom-outage\",\"key\":\"telecom-outage:rakuten:12345\",\"carrier\":\"rakuten\",\"carrierName\":\"楽天モバイル\",\"status\":\"down\",\"areas\":[{\"name\":\"関東地方の一部\"}],\"startedAt\":\"2026-11-30T13:00:00+09:00\",\"endedAt\":null,\"detail\":\"対象サービス: 音声通話\",\"reportedAt\":\"2026-11-30T14:00:00+09:00\",\"time\":\"2026-11-30T13:00:00+09:00\",\"sourceUrl\":\"https://example.invalid/rakuten-failure\"," + env + "}";        List<String> genericJsons = List.of(floodJson, sedimentJson, tornadoJson, recordRainJson, linearRainJson,
-                volcanoJson, riverJson, damJson, heatJson, evacJson, quakeAdvisoryJson, weatherInfoJson, powerOutageJson, telecomOutageJson);
+        String telecomRakutenJson = "{\"kind\":\"telecom-outage\",\"key\":\"telecom-outage:rakuten:12345\",\"carrier\":\"rakuten\",\"carrierName\":\"楽天モバイル\",\"status\":\"down\",\"areas\":[{\"name\":\"関東地方の一部\"}],\"startedAt\":\"2026-11-30T13:00:00+09:00\",\"endedAt\":null,\"detail\":\"対象サービス: 音声通話\",\"reportedAt\":\"2026-11-30T14:00:00+09:00\",\"time\":\"2026-11-30T13:00:00+09:00\",\"sourceUrl\":\"https://example.invalid/rakuten-failure\"," + env + "}";
+        String roadClosureJson = "{\"kind\":\"road-closure\",\"key\":\"road-closure:国土交通省:国道4号:白河市～矢吹町\",\"provider\":\"mlit\",\"administrator\":\"国土交通省\",\"roadName\":\"国道4号\",\"routeCode\":null,\"direction\":null,\"section\":\"白河市～矢吹町\",\"sectionStart\":\"白河市\",\"sectionEnd\":\"矢吹町\",\"category\":\"accident\",\"causeText\":\"事故\",\"status\":\"active\",\"startedAt\":\"2026-11-30T11:45:00+09:00\",\"liftPlannedAt\":null,\"announcedAt\":null,\"prefecture\":\"福島県\",\"roadClass\":\"national\",\"winter\":false,\"lengthKm\":12.5,\"note\":null,\"title\":\"国道4号 白河市～矢吹町 通行止（事故）\",\"time\":\"2026-11-30T11:45:00+09:00\",\"sourceUrl\":\"https://example.invalid/road-fukushima\"," + env + "}";
+        String roadClosureNexcoJson = "{\"kind\":\"road-closure\",\"key\":\"road-closure:NEXCO東日本:東北自動車道:福島西IC～二本松IC\",\"provider\":\"nexco-east-rss\",\"administrator\":\"NEXCO東日本\",\"roadName\":\"東北自動車道\",\"routeCode\":\"E4\",\"direction\":\"上り\",\"section\":\"福島西IC～二本松IC\",\"sectionStart\":null,\"sectionEnd\":null,\"category\":\"planned-work\",\"causeText\":\"工事\",\"status\":\"active\",\"startedAt\":null,\"liftPlannedAt\":null,\"announcedAt\":\"2026-11-30T12:00:00+09:00\",\"prefecture\":null,\"roadClass\":\"expressway\",\"winter\":false,\"lengthKm\":null,\"note\":null,\"title\":\"東北自動車道 上り 福島西IC～二本松IC間 工事による通行止め\",\"time\":\"2026-11-30T12:00:00+09:00\",\"sourceUrl\":\"https://example.invalid/nexco\"," + env + "}";
+        List<String> genericJsons = List.of(floodJson, sedimentJson, tornadoJson, recordRainJson, linearRainJson,
+                volcanoJson, riverJson, damJson, heatJson, evacJson, quakeAdvisoryJson, weatherInfoJson, powerOutageJson, telecomOutageJson, roadClosureJson);
 
-        // 種別表: 全19種別・汎用14種別の正典リスト
-        check(GenericEvents.ALL_KINDS.size() == 19, "generic all kinds 19");
-        check(GenericEvents.GENERIC_KINDS.size() == 14, "generic kinds 14");
+        // 種別表: 全20種別・汎用15種別の正典リスト
+        check(GenericEvents.ALL_KINDS.size() == 20, "generic all kinds 20");
+        check(GenericEvents.GENERIC_KINDS.size() == 15, "generic kinds 15");
         check(GenericEvents.kindLabel("record-rain").equals("記録的短時間大雨情報"), "generic kind label record-rain");
         check(GenericEvents.kindLabel("evacuation").equals("避難情報"), "generic kind label evacuation");
         check(GenericEvents.kindLabel("quake-advisory").equals("地震関連の臨時・解説情報"), "generic kind label quake-advisory");
         check(GenericEvents.kindLabel("weather-info").equals("気象情報"), "generic kind label weather-info");
         check(GenericEvents.kindLabel("power-outage").equals("停電情報"), "generic kind label power-outage");
         check(GenericEvents.kindLabel("telecom-outage").equals("通信障害情報"), "generic kind label telecom-outage");
+        check(GenericEvents.kindLabel("road-closure").equals("道路規制情報"), "generic kind label road-closure");
         check(!GenericEvents.isGenericKind("quake") && GenericEvents.isGenericKind("dam"), "generic kind membership");
         check(GenericEvents.isGenericKind("quake-advisory") && GenericEvents.isGenericKind("weather-info")
-                && GenericEvents.isGenericKind("power-outage") && GenericEvents.isGenericKind("telecom-outage"), "generic kind membership new kinds");
+                && GenericEvents.isGenericKind("power-outage") && GenericEvents.isGenericKind("telecom-outage")
+                && GenericEvents.isGenericKind("road-closure"), "generic kind membership new kinds");
 
         // 検証: 10種別すべて受理し、必須項目の欠けたものは弾く
         for (String json : genericJsons) {
@@ -1222,6 +1227,8 @@ public final class CoreTest {
         check(!A2s.isA2sEvent(Json.obj(Json.parse("{\"kind\":\"power-outage\",\"key\":\"x\",\"utilityId\":\"tepco-pg\",\"prefName\":\"群馬県\"}"))), "generic power-outage without municipalities rejected");
         check(!A2s.isA2sEvent(Json.obj(Json.parse("{\"kind\":\"telecom-outage\",\"key\":\"x\",\"carrierName\":\"NTTドコモ\",\"areas\":[]}"))), "generic telecom-outage without carrier rejected");
         check(!A2s.isA2sEvent(Json.obj(Json.parse("{\"kind\":\"telecom-outage\",\"key\":\"x\",\"carrier\":\"docomo\",\"carrierName\":\"NTTドコモ\"}"))), "generic telecom-outage without areas rejected");
+        check(!A2s.isA2sEvent(Json.obj(Json.parse("{\"kind\":\"road-closure\",\"key\":\"x\",\"roadName\":\"国道4号\"}"))), "generic road-closure without section rejected");
+        check(!A2s.isA2sEvent(Json.obj(Json.parse("{\"kind\":\"road-closure\",\"key\":\"x\",\"section\":\"白河市～矢吹町\"}"))), "generic road-closure without roadName rejected");
         check(!A2s.isA2sEvent(Json.obj(Json.parse("{\"kind\":\"something-new\",\"key\":\"x\"}"))), "generic unknown kind rejected");
 
         // 洪水: 色は severity 梯子 (4=赤)、観測所の現況、発表時刻 (発生時刻と書かない)
@@ -1424,8 +1431,39 @@ public final class CoreTest {
         check(GenericEvents.section(telecomRecoveredEvent).body().contains("復旧時刻: 2026/11/30 15:30"), "generic telecom-outage ended time");
         check(GenericEvents.notifyEvent(telecomRecoveredEvent) == null, "generic telecom-outage recovered not notified");
 
+        // 道路規制: 色は原因分類 (事故=警戒色)、本文は区間・原因・規制
+        // 開始・規制延長・出典行 (MLIT)、時刻は「情報時刻」
+        GenericEvents.GenericEvent roadClosure = GenericEvents.fromEvent(Json.obj(Json.parse(roadClosureJson)));
+        check(roadClosure.color().equals("#ef6c00"), "generic road-closure color accident");
+        check(roadClosure.title().equals("国道4号 白河市～矢吹町 通行止（事故）"), "generic road-closure title");
+        check(!roadClosure.released(), "generic road-closure active not released");
+        check(GenericEvents.section(roadClosure).body().contains("区間: 白河市～矢吹町"), "generic road-closure section line");
+        check(GenericEvents.section(roadClosure).body().contains("原因: 事故"), "generic road-closure cause line");
+        check(GenericEvents.section(roadClosure).body().contains("規制開始: 2026/11/30 11:45"), "generic road-closure started time");
+        check(GenericEvents.section(roadClosure).body().contains("規制延長: 12.5km"), "generic road-closure length line");
+        check(GenericEvents.section(roadClosure).body().contains("出典: 国土交通省 道路情報提供システム｜A.A.S 編集電文"), "generic road-closure mlit source");
+        check(GenericEvents.section(roadClosure).body().contains("情報時刻: 2026/11/30 11:45"), "generic road-closure time label");
+        check(GenericEvents.notifyEvent(roadClosure) != null, "generic road-closure notified");
+
+        // 道路規制 (NEXCO東日本): 路線番号・方向つきの路線行、出典行は
+        // NEXCO東日本を名指しし、計画工事は情報色
+        GenericEvents.GenericEvent roadClosureNexco = GenericEvents.fromEvent(Json.obj(Json.parse(roadClosureNexcoJson)));
+        check(roadClosureNexco.color().equals("#42a5f5"), "generic road-closure color planned-work");
+        check(GenericEvents.section(roadClosureNexco).body().contains("路線: 東北自動車道（E4） 上り"), "generic road-closure nexco route line");
+        check(GenericEvents.section(roadClosureNexco).body().contains("出典: NEXCO東日本｜A.A.S 編集電文"), "generic road-closure nexco source");
+
+        // 道路規制の解除: 終端イベント (released) として扱い、見出しに
+        // （解除）を付け、色は復旧色、通知はしない
+        Map<String, Object> roadClosureLifted = Json.obj(Json.parse(roadClosureJson
+                .replace("\"status\":\"active\"", "\"status\":\"lifted\"")));
+        GenericEvents.GenericEvent roadClosureLiftedEvent = GenericEvents.fromEvent(roadClosureLifted);
+        check(roadClosureLiftedEvent.released() && roadClosureLiftedEvent.color().equals("#43a047"), "generic road-closure lifted is terminal");
+        check(roadClosureLiftedEvent.title().contains("（解除）"), "generic road-closure lifted title");
+        check(GenericEvents.notifyEvent(roadClosureLiftedEvent) == null, "generic road-closure lifted not notified");
+
         // ストア: 汎用種別も (key, updatedAt) で重複排除し、有効集合型の
-        // 解除 (土砂 released / 避難 lifted) で取り除かれる
+        // 解除・復旧 (土砂 released / 避難・道路規制 lifted /
+        // 停電・通信障害 recovered) で取り除かれる
         {
             A2s.EventStore gStore = new A2s.EventStore();
             Map<String, Object> sed = Json.obj(Json.parse(sedimentJson));
@@ -1457,6 +1495,13 @@ public final class CoreTest {
                     .replace("2026-11-30T03:00:00.000Z", "2026-11-30T04:00:00.000Z")));
             check(gStore.accept(toRecovered), "generic store telecom-outage recovered removes");
             check(gStore.genericEvents().isEmpty(), "generic store empty after telecom-outage recovered");
+            Map<String, Object> rc = Json.obj(Json.parse(roadClosureJson));
+            check(gStore.accept(rc), "generic store accepts road-closure");
+            check(gStore.genericEvents().size() == 1, "generic store holds road-closure");
+            Map<String, Object> rcLifted = Json.obj(Json.parse(roadClosureJson.replace("\"status\":\"active\"", "\"status\":\"lifted\"")
+                    .replace("2026-11-30T03:00:00.000Z", "2026-11-30T04:10:00.000Z")));
+            check(gStore.accept(rcLifted), "generic store road-closure lifted removes");
+            check(gStore.genericEvents().isEmpty(), "generic store empty after road-closure lifted");
         }
 
         // 通知: 汎用種別も既存の通知経路 (NotifyEvent) に乗り、ID は
@@ -1464,7 +1509,7 @@ public final class CoreTest {
         {
             List<Models.NotifyEvent> notifyEvents = GenericEvents.notifyEvents(
                     genericJsons.stream().map(j -> Json.obj(Json.parse(j))).toList());
-            check(notifyEvents.size() == 14, "generic notify candidates 14");
+            check(notifyEvents.size() == 15, "generic notify candidates 15");
             java.util.Set<String> notifyKinds = new java.util.HashSet<>();
             for (Models.NotifyEvent notifyEvent : notifyEvents) {
                 notifyKinds.add(notifyEvent.kind());
@@ -1472,10 +1517,10 @@ public final class CoreTest {
                 check(Notify.isFresh(notifyEvent.occurredMs(), notifyEvent.occurredMs()), "generic notify fresh " + notifyEvent.kind());
             }
             check(notifyKinds.equals(new java.util.HashSet<>(GenericEvents.GENERIC_KINDS)), "generic notify all kinds");
-            check(Notify.filterNew(notifyEvents, new java.util.LinkedHashSet<>()).size() == 14, "generic notify passes dedup filter");
+            check(Notify.filterNew(notifyEvents, new java.util.LinkedHashSet<>()).size() == 15, "generic notify passes dedup filter");
         }
 
-        // 無言破棄ゼロ: 全19種別を REST 応答→ストア→取り出しのパイプ
+        // 無言破棄ゼロ: 全20種別を REST 応答→ストア→取り出しのパイプ
         // ラインへ通し、どの種別も落ちないことを確認する
         {
             String quake15 = "{\"kind\":\"quake\",\"key\":\"551:2026/11/30 12:00:00|@36.3,139.0\",\"telegramId\":\"tg-15\",\"time\":\"2026/11/30 12:00:00\",\"announcedTime\":\"2026/11/30 12:03:00\",\"originTime\":\"2026/11/30 12:00:00\",\"hypocenter\":\"群馬県南部\",\"magnitude\":4.8,\"depthKm\":40,\"maxScale\":40,\"tsunamiKind\":\"None\",\"tsunamiText\":null,\"foreign\":false,\"issueType\":\"DetailScale\",\"issueCorrect\":\"\",\"lat\":36.3,\"lon\":139.0,\"topPoint\":null,\"topPointIsArea\":false,\"prefScales\":[],\"points\":[]," + env + "}";
@@ -1486,7 +1531,7 @@ public final class CoreTest {
             List<String> allJsons = new ArrayList<>(genericJsons);
             allJsons.addAll(List.of(quake15, eew15, tsunami15, warning15, typhoon15));
             List<Map<String, Object>> parsed = A2s.parseEventsResponse(Json.parse("{\"events\":[" + String.join(",", allJsons) + "]}"));
-            check(parsed.size() == 19, "pipeline parses all 19 kinds");
+            check(parsed.size() == 20, "pipeline parses all 20 kinds");
             A2s.EventStore allStore = new A2s.EventStore();
             for (Map<String, Object> event : parsed) check(allStore.accept(event), "pipeline accepts " + Json.str(event.get("kind")));
             check(allStore.quakeEvents().size() == 1, "pipeline holds quake");
@@ -1494,11 +1539,11 @@ public final class CoreTest {
             check(allStore.latestTsunamiEvent() != null, "pipeline holds tsunami");
             check(allStore.warningEvents().size() == 1, "pipeline holds warning");
             check(allStore.typhoonEvents().size() == 1, "pipeline holds typhoon");
-            check(allStore.genericEvents().size() == 14, "pipeline holds generic 14");
+            check(allStore.genericEvents().size() == 15, "pipeline holds generic 15");
             java.util.Set<String> heldKinds = new java.util.HashSet<>();
             for (Map<String, Object> event : allStore.genericEvents()) heldKinds.add(Json.str(event.get("kind")));
             check(heldKinds.equals(new java.util.HashSet<>(GenericEvents.GENERIC_KINDS)), "pipeline generic kinds complete");
-            check(GenericEvents.sections(allStore.genericEvents(), 0).size() == 14, "pipeline generic sections 14");
+            check(GenericEvents.sections(allStore.genericEvents(), 0).size() == 15, "pipeline generic sections 15");
             // 河川・ダムが無い状態 (本番の取り込み無効時) でも壊れない
             A2s.EventStore noRiverStore = new A2s.EventStore();
             check(noRiverStore.genericEvents().isEmpty() && GenericEvents.sections(noRiverStore.genericEvents(), 10).isEmpty()

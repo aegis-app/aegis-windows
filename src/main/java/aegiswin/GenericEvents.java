@@ -7,13 +7,13 @@ import java.util.Map;
 import java.util.Set;
 
 // ========================================
-// 📋 GenericEvents (汎用種別: 詳細モデルを持たない14種別の共通表示)
+// 📋 GenericEvents (汎用種別: 詳細モデルを持たない15種別の共通表示)
 // ========================================
-// 📌 A.A.S の19種別のうち、専用表示を持つ5種別 (quake / eew /
-// tsunami / warning / typhoon) 以外の14種別 (flood / sediment /
+// 📌 A.A.S の20種別のうち、専用表示を持つ5種別 (quake / eew /
+// tsunami / warning / typhoon) 以外の15種別 (flood / sediment /
 // tornado / record-rain / linear-rain / volcano / river / dam /
 // heat / evacuation / quake-advisory / weather-info /
-// power-outage / telecom-outage) を、種別ごとのラベル・色の表と1つの共通
+// power-outage / telecom-outage / road-closure) を、種別ごとのラベル・色の表と1つの共通
 // レンダラで扱う (Android 版の GenericPayload、bosai の
 // AdvisoryItem と同じ汎用モデル。Aegis 系全体統一・段階 4)。
 // 専用変換を10個並べるのではなく、変換は「タイトル・本文行・
@@ -31,18 +31,20 @@ import java.util.Set;
 public final class GenericEvents {
     private GenericEvents() {}
 
-    // 📦 A.A.S の全19種別 (ハブ src/types.ts の EVENT_KINDS と同一)
+    // 📦 A.A.S の全20種別 (ハブ src/types.ts の EVENT_KINDS と同一)
     public static final List<String> ALL_KINDS = List.of(
             "quake", "eew", "tsunami", "warning", "typhoon",
             "flood", "sediment", "tornado", "record-rain", "linear-rain",
             "volcano", "river", "dam", "heat", "evacuation",
-            "quake-advisory", "weather-info", "power-outage", "telecom-outage");
+            "quake-advisory", "weather-info", "power-outage", "telecom-outage",
+            "road-closure");
 
-    // 📋 汎用モデルで扱う14種別
+    // 📋 汎用モデルで扱う15種別
     public static final List<String> GENERIC_KINDS = List.of(
             "flood", "sediment", "tornado", "record-rain", "linear-rain",
             "volcano", "river", "dam", "heat", "evacuation",
-            "quake-advisory", "weather-info", "power-outage", "telecom-outage");
+            "quake-advisory", "weather-info", "power-outage", "telecom-outage",
+            "road-closure");
 
     private static final Set<String> GENERIC_SET = new LinkedHashSet<>(GENERIC_KINDS);
 
@@ -84,6 +86,7 @@ public final class GenericEvents {
             case "weather-info" -> "気象情報";
             case "power-outage" -> "停電情報";
             case "telecom-outage" -> "通信障害情報";
+            case "road-closure" -> "道路規制情報";
             default -> "防災情報";
         };
     }
@@ -104,6 +107,7 @@ public final class GenericEvents {
             case "weather-info" -> "🌦️";
             case "power-outage" -> "🔌";
             case "telecom-outage" -> "📶";
+            case "road-closure" -> "🛣️";
             default -> "📢";
         };
     }
@@ -263,6 +267,7 @@ public final class GenericEvents {
             case "weather-info" -> weatherInfo(event, key);
             case "power-outage" -> powerOutage(event, key);
             case "telecom-outage" -> telecomOutage(event, key);
+            case "road-closure" -> roadClosure(event, key);
             default -> null;
         };
     }
@@ -279,6 +284,8 @@ public final class GenericEvents {
 
     private static final String JMA_SOURCE = "出典: 気象庁｜A.A.S 編集電文";
     private static final String RIVER_SOURCE = "出典: 国土交通省 川の防災情報｜A.A.S 編集電文";
+    private static final String ROAD_MLIT_SOURCE = "出典: 国土交通省 道路情報提供システム｜A.A.S 編集電文";
+    private static final String ROAD_NEXCO_SOURCE = "出典: NEXCO東日本｜A.A.S 編集電文";
     private static final String HEAT_SOURCE = "出典: 環境省熱中症予防情報サイトからの提供情報を利用｜A.A.S 編集電文";
 
     // 🌊 指定河川洪水予報
@@ -711,6 +718,65 @@ public final class GenericEvents {
         String sourceLine = "出典: " + carrierName + "｜A.A.S 編集電文";
         return new GenericEvent("telecom-outage", key, telecomOutageColor(status), title, lines,
                 "情報時刻", displayTime(reported), timeMsOf(reported), recovered, sourceLine);
+    }
+
+    // 🛣️ 道路規制情報の色: 原因分類 (category) で決める。Bot 側に
+    // 正典が無いため本クライアントで新設した (判断記録 18)。
+    // 事故・気象災害・緊急工事は警戒色、それ以外 (落下物・故障車・
+    // 計画工事・その他) は情報色、解除は復旧色 (停電・通信障害の
+    // 復旧と同じ #43a047)
+    static String roadClosureColor(String category, boolean lifted) {
+        if (lifted) return "#43a047";
+        return switch (category == null ? "" : category) {
+            case "accident", "weather-disaster", "emergency-work" -> "#ef6c00";
+            default -> "#42a5f5";
+        };
+    }
+
+    // 🛣️ 道路規制情報 (有効集合型。ハブは現在有効な通行止めの
+    // スナップショットを持ち、消えた通行止めは status: "lifted" で
+    // 1回だけ配信される。解除は配信専用イベントとしてストアから
+    // 取り除き通知しない。停電情報・通信障害情報と同じ作法)
+    private static GenericEvent roadClosure(Map<String, Object> event, String key) {
+        boolean lifted = "lifted".equals(Json.str(event.get("status")));
+        String roadName = Json.str(event.get("roadName"));
+        String section = Json.str(event.get("section"));
+        String title = Json.str(event.get("title"));
+        if (title.isEmpty()) title = (roadName + " " + section + " 通行止").trim();
+        if (lifted) title += "（解除）";
+        List<String> lines = new ArrayList<>();
+        String route = roadName;
+        if (!route.isEmpty() && !Json.str(event.get("routeCode")).isEmpty()) {
+            route += "（" + Json.str(event.get("routeCode")) + "）";
+        }
+        if (!route.isEmpty() && !Json.str(event.get("direction")).isEmpty()) {
+            route += " " + Json.str(event.get("direction"));
+        }
+        addMeta(lines, metaLine(
+                Json.str(event.get("prefecture")).isEmpty() ? null : "都道府県: " + Json.str(event.get("prefecture")),
+                route.isEmpty() ? null : "路線: " + route,
+                section.isEmpty() ? null : "区間: " + section,
+                Json.str(event.get("causeText")).isEmpty() ? null : "原因: " + Json.str(event.get("causeText")),
+                Json.str(event.get("administrator")).isEmpty() ? null : "管理者: " + Json.str(event.get("administrator"))));
+        if (!Json.str(event.get("startedAt")).isEmpty()) lines.add("規制開始: " + displayTime(Json.str(event.get("startedAt"))));
+        if (!Json.str(event.get("liftPlannedAt")).isEmpty()) lines.add("解除予定: " + displayTime(Json.str(event.get("liftPlannedAt"))));
+        if (event.get("lengthKm") instanceof Number) {
+            lines.add("規制延長: " + trimNum(((Number) event.get("lengthKm")).doubleValue()) + "km");
+        }
+        if (Json.bool(event.get("winter"))) lines.add("冬期通行規制");
+        if (!Json.str(event.get("note")).isEmpty()) lines.add("備考: " + Json.str(event.get("note")));
+        if (!Json.str(event.get("sourceUrl")).isEmpty()) lines.add("出典ページ: " + Json.str(event.get("sourceUrl")));
+        // 🔗 出典行は提供元で切り替える (MLIT 一覧 / NEXCO東日本
+        // 発表 RSS)。提供元の分からない形は MLIT 側へ倒す
+        String sourceLine = "nexco-east-rss".equals(Json.str(event.get("provider")))
+                ? ROAD_NEXCO_SOURCE : ROAD_MLIT_SOURCE;
+        // 🕐 代表時刻 time は規制開始 (startedAt) → 発表
+        // (announcedAt) → 取得時刻の順に倒れた値で、どれ由来か
+        // 出典からは区別できないため、ラベルは中立な「情報時刻」
+        // とする (停電情報・通信障害情報と同じ作法)
+        String time = Json.str(event.get("time"));
+        return new GenericEvent("road-closure", key, roadClosureColor(Json.str(event.get("category")), lifted), title,
+                lines, "情報時刻", displayTime(time), timeMsOf(time), lifted, sourceLine);
     }
 
     private static List<String> strList(Object value) {
